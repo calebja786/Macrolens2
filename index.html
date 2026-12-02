@@ -163,9 +163,10 @@
   </div>
   <div class="card">
     <h2>Auto-fill with an Apple Shortcut</h2>
-    <p class="note">Web apps can't read Apple Health directly, but an iPhone Shortcut can. Build a Shortcut that reads your Health data and then runs <b>Open URL</b> with this address, replacing the values with the Shortcut's variables:</p>
+    <p class="note">Web apps can't read Apple Health directly, but an iPhone Shortcut can. Build a Shortcut that reads your Health data, puts it in a Text action shaped like the example below, and uses <b>Copy to Clipboard</b>. Then open this app and tap the button.</p>
     <p><code id="importExample"></code></p>
-    <p class="note">Workouts use <code>name|minutes|kcal|miles</code> separated by <code>;</code>. Any part can be left out. You can run the Shortcut manually, from the Home Screen, or on an automation (for example, when you close the Workout app).</p>
+    <p class="note">Workouts use <code>name|minutes|kcal|miles</code> separated by <code>;</code>. Any part can be left out.</p>
+    <button class="btn" id="pasteBtn">📋 Paste health data from Shortcut</button>
   </div>
 </div></div>
 
@@ -311,7 +312,7 @@
     const a = state.activity && state.activity.day === dayKey() ? state.activity : {};
     $('aSteps').value = a.steps ?? ''; $('aCal').value = a.activeCalories ?? ''; $('aEx').value = a.exerciseMinutes ?? '';
     $('aStand').value = a.standHours ?? ''; $('aHr').value = a.heartRate ?? ''; $('aRhr').value = a.restingHeartRate ?? '';
-    $('importExample').textContent = location.origin + location.pathname.replace(/[^/]*$/, '') + 'index.html?steps=8200&cal=410&ex=32&stand=9&hr=71&rhr=58&workouts=Run|35|320|3.1';
+    $('importExample').textContent = 'steps=8200&cal=410&ex=32&stand=9&hr=71&rhr=58&workouts=Run|35|320|3.1';
     open('activitySheet');
   });
   $('saveActivity').addEventListener('click', () => {
@@ -331,10 +332,10 @@
   });
 
   // ---------- Shortcut import ----------
-  function applyImport() {
-    if (!location.search) return;
-    const { activity, workouts } = parseImport(location.search);
-    if (!activity && !workouts.length) return;
+  function applyImport(search, quiet) {
+    if (!search) return false;
+    const { activity, workouts } = parseImport(search);
+    if (!activity && !workouts.length) { if (!quiet) toast("Couldn't find any health numbers"); return false; }
     if (activity) {
       const cur = state.activity && state.activity.day === dayKey() ? state.activity : {};
       state.activity = Object.assign({}, cur, activity, { day:dayKey(), updated:Date.now() });
@@ -344,9 +345,24 @@
       const dupe = state.workouts.some(x => x.name === w.name && x.minutes === w.minutes && x.kcal === w.kcal && dayKey(new Date(x.t)) === dayKey());
       if (!dupe) { state.workouts.push(Object.assign({ id:uid(), t:Date.now() }, w)); added++; }
     });
-    save(); history.replaceState(null, '', location.pathname);
+    save();
+    if (location.search) history.replaceState(null, '', location.pathname);
+    renderAll();
     toast('Imported from Shortcut' + (added ? ` (+${added} workout${added > 1 ? 's' : ''})` : ''));
+    return true;
   }
+
+  // Shortcut copies text to the clipboard; this button reads it.
+  $('pasteBtn').addEventListener('click', async () => {
+    try {
+      const text = (await navigator.clipboard.readText()) || '';
+      const i = text.indexOf('?');
+      const search = i >= 0 ? text.slice(i) : '?' + text.trim().replace(/^\?/, '');
+      if (applyImport(search)) close('activitySheet');
+    } catch (e) {
+      toast('Allow Paste when iOS asks, then try again');
+    }
+  });
 
   // ---------- scanner ----------
   let scanner = null, scanning = false;
@@ -438,7 +454,7 @@
   }
 
   // ---------- start ----------
-  applyImport();
+  applyImport(location.search, true);
   renderAll();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) renderAll(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

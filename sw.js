@@ -1,6 +1,6 @@
 // Caches the app shell and the barcode library so MacroLens opens offline.
 // Food lookups (Open Food Facts) still need a connection.
-const CACHE = 'macrolens-v1';
+const CACHE = 'macrolens-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './logic.js'];
 
 self.addEventListener('install', e => {
