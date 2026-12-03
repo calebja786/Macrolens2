@@ -51,6 +51,7 @@
   .ring span { font-size:11px; color:var(--sub); }
   .item { display:flex; align-items:center; gap:12px; padding:11px 0; border-top:1px solid var(--line); }
   .item:first-of-type { border-top:0; }
+  .item[data-item] { cursor:pointer; }
   .item .grow { flex:1; min-width:0; }
   .item .grow div:first-child { font-weight:600; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .x { color:var(--sub); font-size:22px; line-height:1; padding:4px 8px; }
@@ -62,6 +63,7 @@
   .r { color:var(--red); border-color:var(--red); background:#ff453a22; }
   .wicon { width:40px; height:40px; border-radius:10px; background:var(--green); color:#fff; display:flex;
     align-items:center; justify-content:center; font-size:20px; flex:none; }
+  .wicon.plan { background:var(--line); }
   .sheet { position:fixed; inset:0; background:var(--bg); z-index:10; overflow-y:auto;
     padding:env(safe-area-inset-top) 16px calc(40px + env(safe-area-inset-bottom)); display:none; }
   .sheet.open { display:block; }
@@ -69,8 +71,9 @@
   .bar-top { display:flex; justify-content:space-between; align-items:center; padding:14px 0 6px; }
   label.f { display:flex; align-items:center; justify-content:space-between; padding:10px 0; border-top:1px solid var(--line); font-size:15px; }
   label.f:first-of-type { border-top:0; }
-  input[type=text],input[type=number],input[type=search],select { font:inherit; color:var(--text); background:var(--bg);
+  input[type=text],input[type=number],input[type=search],input[type=date],select { font:inherit; color:var(--text); background:var(--bg);
     border:1px solid var(--line); border-radius:10px; padding:9px 10px; width:130px; text-align:right; }
+  input[type=date] { text-align:left; min-width:150px; }
   input.wide { width:100%; text-align:left; }
   #reader { width:100%; border-radius:16px; overflow:hidden; background:#000; min-height:240px; }
   .seg { display:flex; background:var(--bg); border-radius:10px; padding:3px; margin:8px 0; }
@@ -82,6 +85,28 @@
   .toast.show { opacity:.95; }
   code { background:var(--bg); padding:2px 5px; border-radius:6px; font-size:12px; word-break:break-all; }
   .note { font-size:13px; color:var(--sub); line-height:1.45; }
+
+  /* training */
+  .goalrow { padding:12px 0; border-top:1px solid var(--line); cursor:pointer; }
+  .goalrow:first-child { border-top:0; }
+  .plan { font-size:14px; margin-top:6px; }
+  .next { font-size:14px; margin-top:6px; }
+  .good { color:var(--green); font-size:14px; margin-top:6px; }
+  .warn { color:var(--orange); font-size:13px; margin-top:4px; }
+  .sugg { background:#0a84ff14; }
+  .setrow { display:flex; align-items:center; gap:8px; margin:8px 0; }
+  .setrow input { width:84px; text-align:center; }
+  .setrow .sub { width:44px; }
+  .cal { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; text-align:center; margin-top:10px; }
+  .cal .dow { font-size:11px; color:var(--sub); padding:4px 0; }
+  .cell { aspect-ratio:1; border-radius:12px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    font-size:15px; color:var(--text); }
+  .cell.today { font-weight:700; color:var(--accent); }
+  .cell.sel { background:var(--accent); color:#fff; }
+  .dots { display:flex; gap:3px; height:6px; margin-top:2px; }
+  .dot { width:5px; height:5px; border-radius:50%; }
+  .calnav { display:flex; align-items:center; justify-content:space-between; }
+  .calnav button { font-size:22px; padding:4px 14px; }
 </style>
 </head>
 <body>
@@ -101,14 +126,35 @@
 <!-- Macro goals -->
 <button class="card tapcard" id="macroCard"></button>
 
-<!-- Workouts -->
+<!-- Progress -->
 <section class="card">
   <div class="row between">
-    <h2>🏃 Workouts</h2>
-    <button class="link" id="addWorkout">+ Add</button>
+    <h2>📈 Lift &amp; run progress</h2>
+    <button class="link" id="addTarget">+ Goal</button>
   </div>
-  <div id="workoutList"></div>
+  <div id="progressList"></div>
+  <button class="btn alt" id="openCal">📅 Calendar &amp; plan</button>
 </section>
+
+<!-- Today's training -->
+<section class="card">
+  <div class="row between">
+    <h2>🏋️ Today's training</h2>
+    <button class="link" id="addToday">+ Add</button>
+  </div>
+  <div id="todayList"></div>
+</section>
+
+<!-- Workout log -->
+<section class="card">
+  <div class="row between">
+    <h2>📒 Workout log</h2>
+    <button class="link" id="logNow">+ Log</button>
+  </div>
+  <div id="logListMain"></div>
+</section>
+
+<datalist id="exList"></datalist>
 
 <!-- Food log sheet -->
 <div class="sheet" id="logSheet"><div class="inner">
@@ -139,7 +185,7 @@
   </div>
 </div></div>
 
-<!-- Goals sheet -->
+<!-- Macro goals sheet -->
 <div class="sheet" id="goalsSheet"><div class="inner">
   <div class="bar-top"><button class="link" data-close="goalsSheet">Cancel</button><h2>Macro goals</h2><button class="link" id="saveGoals"><b>Save</b></button></div>
   <div class="card">
@@ -165,25 +211,27 @@
     <h2>Auto-fill with an Apple Shortcut</h2>
     <p class="note">Web apps can't read Apple Health directly, but an iPhone Shortcut can. Build a Shortcut that reads your Health data, puts it in a Text action shaped like the example below, and uses <b>Copy to Clipboard</b>. Then open this app and tap the button.</p>
     <p><code id="importExample"></code></p>
-    <p class="note">Workouts use <code>name|minutes|kcal|miles</code> separated by <code>;</code>. Any part can be left out.</p>
+    <p class="note">Workouts use <code>name|minutes|kcal|miles</code> separated by <code>;</code> or new lines. Any part can be left out.</p>
     <button class="btn" id="pasteBtn">📋 Paste health data from Shortcut</button>
   </div>
 </div></div>
 
-<!-- Workout sheet -->
-<div class="sheet" id="workoutSheet"><div class="inner">
-  <div class="bar-top"><button class="link" data-close="workoutSheet">Cancel</button><h2>Add workout</h2><button class="link" id="saveWorkout"><b>Add</b></button></div>
-  <div class="card">
-    <label class="f">Type
-      <select id="wName">
-        <option>Running</option><option>Walking</option><option>Cycling</option><option>Swimming</option>
-        <option>Hiking</option><option>Strength Training</option><option>HIIT</option><option>Yoga</option>
-        <option>Rowing</option><option>Elliptical</option><option>Other</option>
-      </select></label>
-    <label class="f">Minutes <input type="number" inputmode="numeric" id="wMin"></label>
-    <label class="f">Calories (kcal) <input type="number" inputmode="numeric" id="wKcal"></label>
-    <label class="f">Distance (mi) <input type="number" inputmode="decimal" id="wMi"></label>
-  </div>
+<!-- Calendar sheet -->
+<div class="sheet" id="calSheet"><div class="inner">
+  <div class="bar-top"><button class="link" data-close="calSheet">Done</button><h2>Calendar &amp; plan</h2><span style="width:44px"></span></div>
+  <div class="card" id="calBody"></div>
+</div></div>
+
+<!-- Exercise (plan + log) sheet -->
+<div class="sheet" id="itemSheet"><div class="inner">
+  <div class="bar-top"><button class="link" data-close="itemSheet">Cancel</button><h2>Exercise</h2><button class="link" id="saveItem"><b>Save</b></button></div>
+  <div id="itemBody"></div>
+</div></div>
+
+<!-- Goal sheet -->
+<div class="sheet" id="targetSheet"><div class="inner">
+  <div class="bar-top"><button class="link" data-close="targetSheet">Cancel</button><h2>Goal</h2><button class="link" id="saveTarget"><b>Save</b></button></div>
+  <div id="targetBody"></div>
 </div></div>
 
 <div class="toast" id="toast"></div>
@@ -196,7 +244,12 @@
 
   // ---------- storage ----------
   const KEY = 'macrolens-data-v1';
-  const defaults = () => ({ goals:{ calories:2200, protein:150, carbs:230, fat:70 }, entries:[], activity:null, workouts:[] });
+  const defaults = () => ({
+    goals:{ calories:2200, protein:150, carbs:230, fat:70 },
+    entries:[], activity:null, workouts:[],
+    items:[],      // planned / logged exercises, one per exercise per day
+    targets:{}     // goals per exercise, keyed "name|type"
+  });
   let state = defaults();
   try { const raw = localStorage.getItem(KEY); if (raw) state = Object.assign(defaults(), JSON.parse(raw)); } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
@@ -208,10 +261,15 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const r0 = n => Math.round(n || 0);
   const num = v => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
+  const numOrBlank = id => { const el = $(id); return !el || el.value === '' ? '' : num(el.value); };
+  const fmt = n => String(Math.round(Number(n) * 10) / 10);
   const cls = s => s >= 8 ? 'g' : s >= 5 ? 'o' : 'r';
+  const longDate = day => new Date(day + 'T12:00:00').toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' });
+  const shortDate = day => new Date(day + 'T12:00:00').toLocaleDateString([], { month:'short', day:'numeric' });
   const toast = msg => { const t = $('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2600); };
   const open = id => $(id).classList.add('open');
   const close = id => $(id).classList.remove('open');
+  const isOpen = id => $(id).classList.contains('open');
   document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => close(b.dataset.close)));
 
   const todayEntries = () => state.entries.filter(e => e.day === dayKey()).sort((a,b) => b.t - a.t);
@@ -224,7 +282,7 @@
       <div class="bar"><i style="width:${pct}%;background:var(--${color})"></i></div></div>`;
   };
 
-  // ---------- render ----------
+  // ---------- render: health + food ----------
   function renderActivity() {
     const a = state.activity && state.activity.day === dayKey() ? state.activity : null;
     const v = (k, unit = '') => a && a[k] != null ? Number(a[k]).toLocaleString() + unit : '—';
@@ -256,19 +314,6 @@
       <div class="sub" style="margin-top:8px">Tap to log food or scan a barcode</div>`;
   }
 
-  const wIcon = n => ({Running:'🏃',Walking:'🚶',Cycling:'🚴',Swimming:'🏊',Hiking:'🥾','Strength Training':'🏋️',HIIT:'⚡',Yoga:'🧘',Rowing:'🚣',Elliptical:'🌀'}[n] || '💪');
-
-  function renderWorkouts() {
-    const list = [...state.workouts].sort((a,b) => b.t - a.t).slice(0, 30);
-    $('workoutList').innerHTML = list.length ? list.map(w => `
-      <div class="item">
-        <div class="wicon">${wIcon(w.name)}</div>
-        <div class="grow"><div>${esc(w.name)}</div><div class="sub">${new Date(w.t).toLocaleDateString([], {month:'short', day:'numeric'})} · ${w.minutes} min</div></div>
-        <div class="sub" style="text-align:right">${w.kcal != null ? r0(w.kcal) + ' kcal' : ''}${w.miles != null ? '<br>' + w.miles.toFixed(1) + ' mi' : ''}</div>
-        <button class="x" data-delw="${w.id}" aria-label="Delete workout">×</button>
-      </div>`).join('') : '<p class="sub">No workouts yet. Add one, or use the Shortcut import described under Update.</p>';
-  }
-
   function renderLog() {
     const t = totals(), g = state.goals;
     $('logTotals').innerHTML = `<h2>Today</h2>${bar('Calories', t.calories, g.calories, 'kcal', 'orange')}${bar('Protein', t.protein, g.protein, 'g', 'red')}${bar('Carbs', t.carbs, g.carbs, 'g', 'blue')}${bar('Fat', t.fat, g.fat, 'g', 'yellow')}`;
@@ -282,14 +327,119 @@
       </div>`).join('') : '<p class="sub">Nothing logged yet.</p>';
   }
 
-  const renderAll = () => { renderActivity(); renderMacroCard(); renderWorkouts(); renderLog(); };
+  // ---------- training helpers ----------
+  const COMMON = ['Squat','Bench Press','Deadlift','Overhead Press','Barbell Row','Pull-up','Romanian Deadlift',
+    'Incline Bench Press','Lat Pulldown','Leg Press','Dumbbell Curl','Tricep Pushdown','Run'];
+  const tKey = (name, type) => keyOf(name) + '|' + type;
+  const targetFor = (name, type) => state.targets[tKey(name, type)] || null;
+
+  const paceStr = (mi, min) => {
+    if (!(mi > 0 && min > 0)) return '';
+    const p = min / mi; let m = Math.floor(p), s = Math.round((p - m) * 60);
+    if (s === 60) { m++; s = 0; }
+    return `${m}:${String(s).padStart(2, '0')} /mi`;
+  };
+  const planText = it => {
+    const p = it.plan || {};
+    if (it.type === 'lift') {
+      const a = p.sets && p.reps ? `${p.sets}×${p.reps}` : (p.reps ? `${p.reps} reps` : '');
+      return (a + (p.weight ? ` @ ${fmt(p.weight)} lb` : '')).trim() || 'no plan yet';
+    }
+    return [p.miles ? `${fmt(p.miles)} mi` : '', p.minutes ? `${fmt(p.minutes)} min` : ''].filter(Boolean).join(' · ') || 'no plan yet';
+  };
+  const logText = it => {
+    if (!it.log) return '';
+    if (it.type === 'lift') return (it.log.sets || []).map(s => `${fmt(s.w)}×${s.r}`).join(', ');
+    return [`${fmt(it.log.miles)} mi`, it.log.minutes ? `${fmt(it.log.minutes)} min` : '', paceStr(it.log.miles, it.log.minutes)].filter(Boolean).join(' · ');
+  };
+  const itemRow = (it, showDay) => `
+    <div class="item" data-item="${it.id}">
+      <div class="wicon ${it.log ? '' : 'plan'}">${it.type === 'run' ? '🏃' : '🏋️'}</div>
+      <div class="grow"><div>${esc(it.name)}</div>
+        <div class="sub">${showDay ? shortDate(it.day) + ' · ' : ''}${it.log ? esc(logText(it)) : 'Plan: ' + esc(planText(it))}</div></div>
+      <div class="sub">${it.log ? '✓' : ''}</div>
+    </div>`;
+
+  function refreshExerciseList() {
+    const names = new Set(COMMON);
+    state.items.forEach(i => names.add(i.name));
+    Object.values(state.targets).forEach(t => names.add(t.name));
+    $('exList').innerHTML = [...names].sort().map(n => `<option value="${esc(n)}"></option>`).join('');
+  }
+
+  // ---------- render: training ----------
+  function renderProgress() {
+    const list = Object.entries(state.targets);
+    const box = $('progressList');
+    if (!list.length) {
+      box.innerHTML = '<p class="sub">Add a goal, for example Bench Press 225 lb × 5 by a date, and this will tell you how much to add each week and month.</p>';
+      return;
+    }
+    box.innerHTML = list.map(([key, g]) => {
+      const hist = historyFor(state.items, g.name, g.type);
+      const p = goalProgress(g, hist, dayKey());
+      const unit = g.type === 'run' ? 'mi' : 'lb';
+      const goalLabel = g.type === 'run' ? `${fmt(g.miles)} mi` : `${fmt(g.weight)} lb × ${g.reps || 1}`;
+      let lines = '';
+      if (p.status === 'nodata') {
+        lines = '<div class="sub">Log a session to start tracking. Goal: ' + esc(goalLabel) + (g.date ? ' by ' + longDate(g.date) : '') + '</div>';
+      } else {
+        lines += `<div class="sub">Now ${fmt(p.current)} ${unit}${g.type === 'lift' ? ` for ${g.reps || 1}` : ' longest run'} → goal ${esc(goalLabel)}${g.date ? ' by ' + longDate(g.date) : ''}</div>`;
+        if (p.status === 'achieved') lines += '<div class="good">🎉 Goal reached! Tap to set a new one.</div>';
+        else if (p.status === 'nodate') lines += '<div class="sub">Add a target date to get a weekly and monthly plan.</div>';
+        else if (p.status === 'past') lines += '<div class="warn">The target date has passed. Tap to extend it.</div>';
+        else {
+          lines += `<div class="plan">Add <b>${fmt(p.perWeek)} ${unit}/week</b> (about ${fmt(p.perMonth)} ${unit}/month)</div>`;
+          if (p.aggressive) lines += `<div class="warn">${g.type === 'run' ? 'That is faster than the usual 10%-per-week rule.' : 'That is a fast pace. Consider a later date.'}</div>`;
+        }
+      }
+      if (g.type === 'lift') {
+        const sug = suggestNext(hist, { targetReps: g.reps, increment: g.increment });
+        if (sug) lines += `<div class="next">Next session: <b>${fmt(sug.weight)} lb</b> <span class="sub">${esc(sug.reason)}</span></div>`;
+      }
+      return `<div class="goalrow" data-target="${esc(key)}">
+        <div class="row between"><b>${g.type === 'run' ? '🏃' : '🏋️'} ${esc(g.name)}</b><span class="sub">${Math.round(p.pct * 100)}%</span></div>
+        <div class="bar"><i style="width:${p.pct * 100}%;background:var(--green)"></i></div>${lines}</div>`;
+    }).join('');
+  }
+
+  function renderToday() {
+    const list = state.items.filter(i => i.day === dayKey()).sort((a, b) => (a.t || 0) - (b.t || 0));
+    $('todayList').innerHTML = list.length ? list.map(i => itemRow(i, false)).join('')
+      : '<p class="sub">Nothing planned today. Tap + Add to plan or log a lift or run.</p>';
+  }
+
+  function renderWorkoutLog() {
+    const rows = [];
+    state.items.filter(i => i.log).forEach(i => rows.push({ k: i.day + ' ' + String(i.t || 0).padStart(15, '0'), html: itemRow(i, true) }));
+    state.workouts.forEach(w => {
+      const d = dayKey(new Date(w.t));
+      rows.push({ k: d + ' ' + String(w.t).padStart(15, '0'), html: `
+        <div class="item">
+          <div class="wicon">⌚</div>
+          <div class="grow"><div>${esc(w.name)}</div><div class="sub">${shortDate(d)} · ${w.minutes} min${w.kcal != null ? ' · ' + r0(w.kcal) + ' kcal' : ''}${w.miles != null ? ' · ' + w.miles.toFixed(1) + ' mi' : ''}</div></div>
+          <button class="x" data-delw="${w.id}" aria-label="Delete workout">×</button>
+        </div>` });
+    });
+    rows.sort((a, b) => a.k < b.k ? 1 : -1);
+    $('logListMain').innerHTML = rows.length ? rows.slice(0, 15).map(r => r.html).join('')
+      : '<p class="sub">No workouts yet. Log a lift or run, or import from your Apple Watch with the Shortcut.</p>';
+  }
+
+  const renderAll = () => {
+    renderActivity(); renderMacroCard(); renderProgress(); renderToday(); renderWorkoutLog(); renderLog();
+    refreshExerciseList();
+    if (isOpen('calSheet')) renderCal();
+  };
 
   document.addEventListener('click', ev => {
-    const dw = ev.target.closest('[data-delw]'); if (dw) { state.workouts = state.workouts.filter(w => w.id !== dw.dataset.delw); save(); renderAll(); }
-    const de = ev.target.closest('[data-dele]'); if (de) { state.entries = state.entries.filter(e => e.id !== de.dataset.dele); save(); renderAll(); }
+    const dw = ev.target.closest('[data-delw]'); if (dw) { state.workouts = state.workouts.filter(w => w.id !== dw.dataset.delw); save(); renderAll(); return; }
+    const de = ev.target.closest('[data-dele]'); if (de) { state.entries = state.entries.filter(e => e.id !== de.dataset.dele); save(); renderAll(); return; }
+    const di = ev.target.closest('[data-item]'); if (di) { openItem(di.dataset.item); return; }
+    const dt = ev.target.closest('[data-target]'); if (dt) { openTarget(dt.dataset.target); return; }
   });
 
-  // ---------- sheets ----------
+  // ---------- food + activity sheets ----------
   $('macroCard').addEventListener('click', () => { renderLog(); open('logSheet'); });
 
   $('editGoals').addEventListener('click', () => {
@@ -322,15 +472,6 @@
     save(); close('activitySheet'); renderAll();
   });
 
-  $('addWorkout').addEventListener('click', () => { ['wMin','wKcal','wMi'].forEach(i => $(i).value = ''); open('workoutSheet'); });
-  $('saveWorkout').addEventListener('click', () => {
-    const minutes = num($('wMin').value);
-    if (!minutes) { toast('Enter the minutes'); return; }
-    state.workouts.push({ id:uid(), t:Date.now(), name:$('wName').value, minutes,
-      kcal:$('wKcal').value === '' ? null : num($('wKcal').value), miles:$('wMi').value === '' ? null : num($('wMi').value) });
-    save(); close('workoutSheet'); renderAll();
-  });
-
   // ---------- Shortcut import ----------
   function applyImport(search, quiet) {
     if (!search) return false;
@@ -352,7 +493,6 @@
     return true;
   }
 
-  // Shortcut copies text to the clipboard; this button reads it.
   $('pasteBtn').addEventListener('click', async () => {
     try {
       const text = (await navigator.clipboard.readText()) || '';
@@ -362,6 +502,259 @@
     } catch (e) {
       toast('Allow Paste when iOS asks, then try again');
     }
+  });
+
+  // ---------- calendar ----------
+  const now0 = new Date();
+  const cal = { y: now0.getFullYear(), m: now0.getMonth(), sel: dayKey() };
+
+  function renderCal() {
+    const weeks = monthMatrix(cal.y, cal.m);
+    const title = new Date(cal.y, cal.m, 1).toLocaleDateString([], { month:'long', year:'numeric' });
+    const byDay = {};
+    state.items.forEach(i => { (byDay[i.day] = byDay[i.day] || []).push(i); });
+    const t = dayKey();
+    const cells = weeks.flat().map(d => {
+      if (!d) return '<div></div>';
+      const its = byDay[d] || [];
+      const planned = its.some(i => !i.log), done = its.some(i => i.log);
+      return `<button class="cell ${d === t ? 'today' : ''} ${d === cal.sel ? 'sel' : ''}" data-day="${d}">
+        ${Number(d.slice(8))}
+        <span class="dots">${planned ? '<i class="dot" style="background:' + (d === cal.sel ? '#fff' : 'var(--blue)') + '"></i>' : ''}${done ? '<i class="dot" style="background:' + (d === cal.sel ? '#fff' : 'var(--green)') + '"></i>' : ''}</span>
+      </button>`;
+    }).join('');
+    const dayItems = (byDay[cal.sel] || []).sort((a, b) => (a.t || 0) - (b.t || 0));
+    $('calBody').innerHTML = `
+      <div class="calnav"><button data-cal="-1" aria-label="Previous month">‹</button><h2>${title}</h2><button data-cal="1" aria-label="Next month">›</button></div>
+      <div class="cal">${['S','M','T','W','T','F','S'].map(d => `<div class="dow">${d}</div>`).join('')}${cells}</div>
+      <div class="sub" style="margin-top:8px"><span style="color:var(--blue)">●</span> planned &nbsp; <span style="color:var(--green)">●</span> logged</div>
+      <div class="row between" style="margin-top:16px"><h2>${longDate(cal.sel)}</h2><button class="link" id="calAdd">+ Add exercise</button></div>
+      <div>${dayItems.length ? dayItems.map(i => itemRow(i, false)).join('') : '<p class="sub">Nothing planned for this day.</p>'}</div>`;
+  }
+
+  $('openCal').addEventListener('click', () => { cal.sel = dayKey(); cal.y = new Date().getFullYear(); cal.m = new Date().getMonth(); renderCal(); open('calSheet'); });
+  $('calSheet').addEventListener('click', ev => {
+    const nav = ev.target.closest('[data-cal]');
+    if (nav) { cal.m += Number(nav.dataset.cal); if (cal.m < 0) { cal.m = 11; cal.y--; } if (cal.m > 11) { cal.m = 0; cal.y++; } renderCal(); return; }
+    const d = ev.target.closest('[data-day]');
+    if (d) { cal.sel = d.dataset.day; renderCal(); return; }
+    if (ev.target.closest('#calAdd')) openItem(null, cal.sel);
+  });
+
+  // ---------- exercise sheet (plan + log) ----------
+  let draft = null, editingId = null;
+
+  const setRow = (s, i) => `<div class="setrow"><span class="sub">Set ${i + 1}</span>
+    <input type="number" inputmode="decimal" class="sw" placeholder="lb" value="${s.w ?? ''}"> <span>×</span>
+    <input type="number" inputmode="numeric" class="sr" placeholder="reps" value="${s.r ?? ''}">
+    <button class="x" data-rmset="${i}" aria-label="Remove set">×</button></div>`;
+
+  function openItem(id, day) {
+    const it = id ? state.items.find(x => x.id === id) : null;
+    editingId = it ? it.id : null;
+    const d = it ? JSON.parse(JSON.stringify(it))
+      : { day: day || dayKey(), name: '', type: 'lift', plan: { sets: 3, reps: 8, weight: '', miles: '', minutes: '' }, log: null };
+    d.plan = d.plan || {};
+    drawItem(d);
+    open('itemSheet');
+  }
+
+  function drawItem(d) {
+    draft = d;
+    const lift = d.type === 'lift', p = d.plan || {};
+    const sets = d.log && d.log.sets ? d.log.sets : [];
+    const miles = d.log && d.log.miles != null ? d.log.miles : '', mins = d.log && d.log.minutes != null ? d.log.minutes : '';
+    $('itemBody').innerHTML = `
+      <div class="card">
+        <label class="f">Date <input type="date" id="iDay" value="${esc(d.day)}"></label>
+        <div class="seg"><button data-itype="lift" class="${lift ? 'on' : ''}">Lift</button><button data-itype="run" class="${lift ? '' : 'on'}">Run</button></div>
+        <label class="f">Exercise <input class="wide" style="width:60%" type="text" list="exList" id="iName" value="${esc(d.name)}" placeholder="${lift ? 'Bench Press' : 'Run'}" autocomplete="off"></label>
+      </div>
+      <div id="iSuggest"></div>
+      <div class="card"><h2>Plan for this day</h2>
+        ${lift ? `
+          <label class="f">Sets <input type="number" inputmode="numeric" id="pSets" value="${p.sets ?? ''}"></label>
+          <label class="f">Reps <input type="number" inputmode="numeric" id="pReps" value="${p.reps ?? ''}"></label>
+          <label class="f">Weight (lb) <input type="number" inputmode="decimal" id="pWeight" value="${p.weight ?? ''}"></label>`
+        : `
+          <label class="f">Distance (mi) <input type="number" inputmode="decimal" id="pMiles" value="${p.miles ?? ''}"></label>
+          <label class="f">Time (min) <input type="number" inputmode="decimal" id="pMin" value="${p.minutes ?? ''}"></label>`}
+      </div>
+      <div class="card"><h2>What I did</h2>
+        ${lift ? `
+          <div id="setRows">${sets.map(setRow).join('')}</div>
+          <div class="row between" style="margin-top:6px"><button class="link" id="addSet">+ Add set</button><button class="link" id="fillSets">Fill from plan</button></div>`
+        : `
+          <label class="f">Distance (mi) <input type="number" inputmode="decimal" id="lMiles" value="${miles}"></label>
+          <label class="f">Time (min) <input type="number" inputmode="decimal" id="lMin" value="${mins}"></label>
+          <div class="sub" id="paceOut" style="margin-top:6px"></div>`}
+      </div>
+      ${editingId ? '<button class="btn danger" id="delItem">Delete this entry</button>' : ''}`;
+    updateSuggest();
+    updatePace();
+  }
+
+  function collectItem() {
+    const d = draft; if (!d) return;
+    if ($('iDay')) d.day = $('iDay').value || d.day;
+    if ($('iName')) d.name = $('iName').value;
+    d.plan = d.plan || {};
+    if (d.type === 'lift') {
+      if ($('pSets')) { d.plan.sets = numOrBlank('pSets'); d.plan.reps = numOrBlank('pReps'); d.plan.weight = numOrBlank('pWeight'); }
+      const ws = [...document.querySelectorAll('#setRows .sw')], rs = [...document.querySelectorAll('#setRows .sr')];
+      d.log = d.log || {};
+      d.log.sets = ws.map((w, i) => ({ w: w.value === '' ? '' : num(w.value), r: rs[i].value === '' ? '' : num(rs[i].value) }));
+    } else {
+      if ($('pMiles')) { d.plan.miles = numOrBlank('pMiles'); d.plan.minutes = numOrBlank('pMin'); }
+      d.log = d.log || {};
+      if ($('lMiles')) { d.log.miles = numOrBlank('lMiles'); d.log.minutes = numOrBlank('lMin'); }
+    }
+  }
+
+  function updatePace() {
+    const out = $('paceOut'); if (!out) return;
+    const mi = numOrBlank('lMiles'), mn = numOrBlank('lMin');
+    out.textContent = mi > 0 && mn > 0 ? 'Pace: ' + paceStr(mi, mn) : '';
+  }
+
+  function updateSuggest() {
+    const box = $('iSuggest'); if (!box) return;
+    box.innerHTML = '';
+    if (!draft || draft.type !== 'lift') return;
+    const name = ($('iName') ? $('iName').value : draft.name).trim();
+    if (!name) return;
+    const hist = historyFor(state.items.filter(i => i.id !== editingId), name, 'lift');
+    if (!hist.length) return;
+    const tgt = targetFor(name, 'lift');
+    const planReps = $('pReps') && $('pReps').value ? Number($('pReps').value) : 0;
+    const sug = suggestNext(hist, { targetReps: tgt && tgt.reps ? tgt.reps : planReps, increment: tgt ? tgt.increment : 5 });
+    if (!sug) return;
+    const last = hist[hist.length - 1];
+    box.innerHTML = `<div class="card sugg">
+      <div>💡 Suggested weight: <b>${fmt(sug.weight)} lb</b></div>
+      <div class="sub">${esc(sug.reason)}</div>
+      <div class="sub">Last time (${shortDate(last.day)}): ${esc(logText(last))}</div>
+      <button class="link" id="useSug" style="margin-top:6px">Use as plan weight</button></div>`;
+    $('useSug').addEventListener('click', () => { if ($('pWeight')) $('pWeight').value = sug.weight; });
+  }
+
+  $('itemBody').addEventListener('input', ev => {
+    if (ev.target.id === 'iName' || ev.target.id === 'pReps') updateSuggest();
+    if (ev.target.id === 'lMiles' || ev.target.id === 'lMin') updatePace();
+  });
+
+  $('itemBody').addEventListener('click', ev => {
+    const ty = ev.target.closest('[data-itype]');
+    if (ty && ty.dataset.itype !== draft.type) { collectItem(); draft.type = ty.dataset.itype; draft.log = null; drawItem(draft); return; }
+    const rm = ev.target.closest('[data-rmset]');
+    if (rm) { collectItem(); draft.log.sets.splice(Number(rm.dataset.rmset), 1); drawItem(draft); return; }
+    if (ev.target.closest('#addSet')) {
+      collectItem();
+      const prev = draft.log.sets[draft.log.sets.length - 1];
+      draft.log.sets.push(prev ? { w: prev.w, r: prev.r } : { w: draft.plan.weight || '', r: draft.plan.reps || '' });
+      drawItem(draft); return;
+    }
+    if (ev.target.closest('#fillSets')) {
+      collectItem();
+      const n = Number(draft.plan.sets) || 0;
+      if (!n || !draft.plan.reps) { toast('Fill in sets and reps in the plan first'); return; }
+      draft.log.sets = Array.from({ length: n }, () => ({ w: draft.plan.weight || '', r: draft.plan.reps }));
+      drawItem(draft); return;
+    }
+    if (ev.target.closest('#delItem')) {
+      state.items = state.items.filter(i => i.id !== editingId);
+      save(); close('itemSheet'); renderAll(); return;
+    }
+  });
+
+  $('saveItem').addEventListener('click', () => {
+    collectItem();
+    const d = draft, name = (d.name || '').trim();
+    if (!name) { toast('Enter an exercise name'); return; }
+    let log = null;
+    if (d.type === 'lift') {
+      const sets = (d.log.sets || []).filter(s => s.w > 0 && s.r > 0);
+      if (sets.length) log = { sets };
+    } else if (d.log && d.log.miles > 0) {
+      log = { miles: d.log.miles, minutes: d.log.minutes || 0 };
+    }
+    const existing = editingId ? state.items.find(i => i.id === editingId) : null;
+    const rec = { id: editingId || uid(), t: existing ? existing.t : Date.now(), day: d.day, name, type: d.type, plan: d.plan, log };
+    if (existing) state.items[state.items.indexOf(existing)] = rec; else state.items.push(rec);
+    save(); close('itemSheet'); renderAll();
+    toast(log ? 'Logged' : 'Planned');
+  });
+
+  $('addToday').addEventListener('click', () => openItem(null, dayKey()));
+  $('logNow').addEventListener('click', () => openItem(null, dayKey()));
+
+  // ---------- goals sheet ----------
+  let tDraft = null, tEditing = null;
+
+  function openTarget(key) {
+    tEditing = key || null;
+    tDraft = key && state.targets[key] ? Object.assign({}, state.targets[key])
+      : { type: 'lift', name: '', weight: '', reps: 5, miles: '', date: '', increment: 5 };
+    drawTarget();
+    open('targetSheet');
+  }
+
+  function drawTarget() {
+    const g = tDraft, lift = g.type === 'lift';
+    let hist = '';
+    if (tEditing && g.name) {
+      const h = historyFor(state.items, g.name, g.type).slice(-8).reverse();
+      if (h.length) hist = `<div class="card"><h2>Recent sessions</h2>${h.map(s => {
+        if (g.type === 'run') return `<div class="item"><div class="grow"><div>${shortDate(s.day)}</div><div class="sub">${esc(logText(s))}</div></div></div>`;
+        const t = topSet(s.log.sets);
+        return `<div class="item"><div class="grow"><div>${shortDate(s.day)}</div><div class="sub">${esc(logText(s))}</div></div>
+          <div class="sub">est. max ${t ? fmt(t.e1rm) : '—'} lb</div></div>`;
+      }).join('')}</div>`;
+    }
+    $('targetBody').innerHTML = `
+      <div class="card">
+        <div class="seg"><button data-gtype="lift" class="${lift ? 'on' : ''}">Lift</button><button data-gtype="run" class="${lift ? '' : 'on'}">Run</button></div>
+        <label class="f">Exercise <input class="wide" style="width:60%" type="text" list="exList" id="tName" value="${esc(g.name)}" placeholder="${lift ? 'Bench Press' : 'Run'}" autocomplete="off"></label>
+        ${lift ? `
+          <label class="f">Goal weight (lb) <input type="number" inputmode="decimal" id="tWeight" value="${g.weight ?? ''}"></label>
+          <label class="f">For reps <input type="number" inputmode="numeric" id="tReps" value="${g.reps ?? ''}"></label>
+          <label class="f">Add per session (lb) <input type="number" inputmode="decimal" id="tInc" value="${g.increment ?? 5}"></label>`
+        : `
+          <label class="f">Goal distance (mi) <input type="number" inputmode="decimal" id="tMiles" value="${g.miles ?? ''}"></label>`}
+        <label class="f">Target date <input type="date" id="tDate" value="${esc(g.date || '')}"></label>
+      </div>
+      <p class="note">${lift ? 'Tip: 5 lb per session suits most barbell lifts, and 2.5 lb suits smaller lifts and presses.' : 'Tip: most coaches suggest adding no more than about 10% to your longest run each week.'}</p>
+      ${hist}
+      ${tEditing ? '<button class="btn danger" id="delTarget">Delete goal</button>' : ''}`;
+  }
+
+  function collectTarget() {
+    const g = tDraft;
+    if ($('tName')) g.name = $('tName').value;
+    if ($('tDate')) g.date = $('tDate').value;
+    if (g.type === 'lift') {
+      if ($('tWeight')) { g.weight = numOrBlank('tWeight'); g.reps = numOrBlank('tReps'); g.increment = numOrBlank('tInc'); }
+    } else if ($('tMiles')) g.miles = numOrBlank('tMiles');
+  }
+
+  $('addTarget').addEventListener('click', () => openTarget(null));
+  $('targetBody').addEventListener('click', ev => {
+    const ty = ev.target.closest('[data-gtype]');
+    if (ty && ty.dataset.gtype !== tDraft.type) { collectTarget(); tDraft.type = ty.dataset.gtype; drawTarget(); return; }
+    if (ev.target.closest('#delTarget')) { delete state.targets[tEditing]; save(); close('targetSheet'); renderAll(); }
+  });
+  $('saveTarget').addEventListener('click', () => {
+    collectTarget();
+    const g = tDraft, name = (g.name || '').trim();
+    if (!name) { toast('Enter an exercise name'); return; }
+    if (g.type === 'lift' && !(g.weight > 0)) { toast('Enter a goal weight'); return; }
+    if (g.type === 'run' && !(g.miles > 0)) { toast('Enter a goal distance'); return; }
+    const rec = { type: g.type, name, date: g.date || '' };
+    if (g.type === 'lift') { rec.weight = g.weight; rec.reps = g.reps > 0 ? g.reps : 1; rec.increment = g.increment > 0 ? g.increment : 5; }
+    else rec.miles = g.miles;
+    if (tEditing) delete state.targets[tEditing];
+    state.targets[tKey(name, g.type)] = rec;
+    save(); close('targetSheet'); renderAll();
   });
 
   // ---------- scanner ----------
@@ -439,12 +832,12 @@
           <div class="item"><div class="grow"><div>Protein</div></div><span class="sub">${r0(m.protein)} g</span></div>
           <div class="item"><div class="grow"><div>Carbs</div></div><span class="sub">${r0(m.carbs)} g</span></div>
           <div class="item"><div class="grow"><div>Fat</div></div><span class="sub">${r0(m.fat)} g</span></div></div>
-        <button class="btn" id="addToday">Add to today</button>
+        <button class="btn" id="addToday2">Add to today</button>
         <button class="btn alt" id="another">Scan another</button>`;
       document.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => { mode = b.dataset.m; draw(); }));
       if ($('minus')) { $('minus').addEventListener('click', () => { servings = Math.max(0.5, servings - 0.5); draw(); }); $('plus').addEventListener('click', () => { servings = Math.min(20, servings + 0.5); draw(); }); }
       if ($('gramsIn')) $('gramsIn').addEventListener('change', e => { grams = num(e.target.value) || 100; draw(); });
-      $('addToday').addEventListener('click', () => {
+      $('addToday2').addEventListener('click', () => {
         state.entries.push({ id:uid(), t:Date.now(), day:dayKey(), name:p.name, calories:m.calories, protein:m.protein, carbs:m.carbs, fat:m.fat, score:rating.score });
         save(); close('scanSheet'); renderAll(); toast('Added to today');
       });
