@@ -1,5 +1,9 @@
 // Pure logic (no DOM) so it can be tested in Node as well as run in the browser.
 
+// ---------------------------------------------------------------------------
+// Food: health score + Open Food Facts parsing
+// ---------------------------------------------------------------------------
+
 function ratingFor(p) {
   let points;
   switch ((p.nutriScoreGrade || '').toLowerCase()) {
@@ -63,44 +67,43 @@ function parseOFF(json, barcode) {
   };
 }
 
-// Reads numbers passed by an Apple Shortcut, e.g.
-// index.html?steps=8200&cal=410&ex=32&stand=9&hr=71&rhr=58&workouts=Run|35|320|3.1;Strength|50|280|
-// Workout format: name|minutes|kcal|miles(optional), separated by ";"
-function parseImport(search) {
-  const q = new URLSearchParams(search);
-  // Shortcuts can format numbers like "8,200", so drop thousands separators first
-  const clean = k => (q.get(k) || '').replace(/,/g, '').trim();
-  const num = k => (q.has(k) && clean(k) !== '' && !isNaN(Number(clean(k)))) ? Number(clean(k)) : null;
-  const activity = {};
-  const map = { steps: 'steps', cal: 'activeCalories', ex: 'exerciseMinutes', stand: 'standHours', hr: 'heartRate', rhr: 'restingHeartRate' };
-  let any = false;
-  for (const [param, key] of Object.entries(map)) {
-    const v = num(param);
-    if (v !== null) { activity[key] = Math.round(v); any = true; }
-  }
-  const workouts = [];
-  // Workouts may be separated by ";" or new lines. Numbers may carry units
-  // ("35 min", "320 kcal", "3.1 mi"), so pull out just the number.
-  const lead = s => {
-    const m = String(s ?? '').replace(/,/g, '').match(/-?\d+(\.\d+)?/);
-    return m ? Number(m[0]) : null;
-  };
-  (q.get('workouts') || '').split(/[;\n]/).forEach(w => {
-    const [name, min, kcal, mi] = w.split('|');
-    const minutes = lead(min);
-    if (name && name.trim() && minutes !== null) {
-      workouts.push({
-        name: name.trim(), minutes: Math.round(minutes),
-        kcal: lead(kcal) !== null ? Math.round(lead(kcal)) : null,
-        miles: lead(mi)
-      });
-    }
-  });
-  return { activity: any ? activity : null, workouts };
+// ---------------------------------------------------------------------------
+// Dates
+// ---------------------------------------------------------------------------
+
+const pad2 = n => String(n).padStart(2, '0');
+const fmtDay = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+
+function daysBetween(a, b) {
+  return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
+}
+
+function addDays(day, n) {
+  const d = new Date(day + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  return fmtDay(d);
+}
+
+// The Sunday-to-Saturday week that contains `day`.
+function weekOf(day) {
+  const start = addDays(day, -new Date(day + 'T12:00:00').getDay());
+  return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+}
+
+// Weeks (Sun-Sat) of 'YYYY-MM-DD' strings for a month; null for padding cells.
+function monthMatrix(year, month0) {
+  const lead = new Date(year, month0, 1).getDay();
+  const count = new Date(year, month0 + 1, 0).getDate();
+  const cells = Array(lead).fill(null);
+  for (let d = 1; d <= count; d++) cells.push(`${year}-${pad2(month0 + 1)}-${pad2(d)}`);
+  while (cells.length % 7) cells.push(null);
+  const weeks = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
 }
 
 // ---------------------------------------------------------------------------
-// Training: progression, goal pacing, calendar
+// Lifts
 // ---------------------------------------------------------------------------
 
 const round05 = n => Math.round(n * 2) / 2;
@@ -114,22 +117,22 @@ function e1rm(w, r) {
   return r === 1 ? w : w * (1 + r / 30);
 }
 
+const workingSets = sets => (sets || []).filter(s => s.w > 0 && s.r > 0);
+
 function topSet(sets) {
   let best = null, b = 0;
-  (sets || []).forEach(s => { const v = e1rm(s.w, s.r); if (v > b) { b = v; best = s; } });
+  workingSets(sets).forEach(s => { const v = e1rm(s.w, s.r); if (v > b) { b = v; best = s; } });
   return best ? { w: best.w, r: best.r, e1rm: b } : null;
 }
 
-function daysBetween(a, b) {
-  return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
-}
+const volumeOf = sets => workingSets(sets).reduce((t, s) => t + s.w * s.r, 0);
+const isLift = i => (i.type || 'lift') === 'lift';
 
-// Logged sessions of one exercise, oldest first.
-function historyFor(items, name, type) {
+// Logged sessions of one lift, oldest first.
+function historyFor(items, name) {
   const k = keyOf(name);
   return (items || [])
-    .filter(i => keyOf(i.name) === k && i.type === type && i.log &&
-      (type === 'lift' ? (i.log.sets || []).some(s => s.w > 0 && s.r > 0) : i.log.miles > 0))
+    .filter(i => isLift(i) && keyOf(i.name) === k && i.log && workingSets(i.log.sets).length)
     .sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : (a.t || 0) - (b.t || 0));
 }
 
@@ -139,9 +142,8 @@ function suggestNext(history, o) {
   o = o || {};
   if (!history || !history.length) return null;
   const inc = o.increment > 0 ? o.increment : 5;
-  const worked = it => (it.log.sets || []).filter(s => s.w > 0 && s.r > 0);
   const last = history[history.length - 1];
-  const sets = worked(last);
+  const sets = workingSets(last.log.sets);
   if (!sets.length) return null;
 
   const topW = Math.max(...sets.map(s => s.w));
@@ -153,68 +155,84 @@ function suggestNext(history, o) {
 
   let prevMissed = false;
   if (history.length > 1) {
-    const ps = worked(history[history.length - 2]);
+    const ps = workingSets(history[history.length - 2].log.sets);
     const pTop = ps.length ? Math.max(...ps.map(s => s.w)) : 0;
     if (pTop >= topW) prevMissed = ps.filter(s => s.w === pTop).some(s => s.r < reps);
   }
   if (prevMissed) return { weight: round25(topW * 0.9), kind: 'deload',
-    reason: `Missed reps two sessions in a row, so drop about 10% and build back up` };
+    reason: 'Missed reps two sessions in a row, so drop about 10% and build back up' };
 
   return { weight: topW, kind: 'repeat',
     reason: `Missed ${reps} reps, so repeat ${topW} and aim for ${reps} on every set` };
 }
 
-// How far along a goal is, and how much to add per week / month to reach it.
-// goal: { type:'lift'|'run', weight, reps, miles, date, increment }
-function goalProgress(goal, history, today) {
-  const recent = (history || []).filter(h => daysBetween(h.day, today) <= 90);
-  const src = recent.length ? recent : (history || []);
-  let current = null, target;
+// One point per logged day for charts. metric: 'top' | 'e1rm' | 'volume'
+function liftSeries(history, metric) {
+  const byDay = {};
+  (history || []).forEach(h => {
+    const t = topSet(h.log.sets);
+    if (!t) return;
+    const v = metric === 'e1rm' ? t.e1rm
+      : metric === 'volume' ? volumeOf(h.log.sets)
+      : Math.max(...workingSets(h.log.sets).map(s => s.w));
+    byDay[h.day] = Math.max(byDay[h.day] || 0, v);
+  });
+  return Object.keys(byDay).sort().map(day => ({ day, value: Math.round(byDay[day] * 10) / 10 }));
+}
 
-  if (goal.type === 'run') {
-    target = Number(goal.miles) || 0;
-    const longest = Math.max(0, ...src.map(h => Number(h.log.miles) || 0));
-    if (longest > 0) current = Math.round(longest * 10) / 10;
-  } else {
-    target = Number(goal.weight) || 0;
-    const reps = Number(goal.reps) > 0 ? Number(goal.reps) : 1;
-    let best = 0;
-    src.forEach(h => { const t = topSet(h.log.sets); if (t && t.e1rm > best) best = t.e1rm; });
-    if (best > 0) current = round05(reps === 1 ? best : best / (1 + reps / 30));
+const RANGE_DAYS = { W: 7, M: 30, '6M': 182, Y: 365 };
+
+// Days covered by a range ending on `today`, or null for "all".
+function rangeStart(range, today) {
+  const n = RANGE_DAYS[range];
+  return n ? addDays(today, -(n - 1)) : null;
+}
+
+function filterRange(points, range, today) {
+  const start = rangeStart(range, today);
+  if (!start) return points.slice();
+  return points.filter(p => p.day >= start);
+}
+
+function liftSummary(history) {
+  if (!history || !history.length) return null;
+  let heaviest = null, bestE = null;
+  history.forEach(h => {
+    workingSets(h.log.sets).forEach(s => {
+      if (!heaviest || s.w > heaviest.w || (s.w === heaviest.w && s.r > heaviest.r)) heaviest = { w: s.w, r: s.r, day: h.day };
+      const e = e1rm(s.w, s.r);
+      if (!bestE || e > bestE.e1rm) bestE = { w: s.w, r: s.r, e1rm: e, day: h.day };
+    });
+  });
+  return { sessions: history.length, last: history[history.length - 1], heaviest, bestE };
+}
+
+// ---------------------------------------------------------------------------
+// Food totals
+// ---------------------------------------------------------------------------
+
+function dayTotals(entries, day) {
+  const t = { calories: 0, protein: 0, carbs: 0, fat: 0 };
+  (entries || []).forEach(e => {
+    if (e.day !== day) return;
+    t.calories += e.calories || 0; t.protein += e.protein || 0; t.carbs += e.carbs || 0; t.fat += e.fat || 0;
+  });
+  return t;
+}
+
+// The n days ending on endDay (inclusive), oldest first, with totals for each.
+function foodDaily(entries, endDay, n) {
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const day = addDays(endDay, -i);
+    out.push(Object.assign({ day }, dayTotals(entries, day)));
   }
-
-  const weeksLeft = goal.date ? daysBetween(today, goal.date) / 7 : null;
-  const out = { current, target, weeksLeft, pct: 0, need: null, perWeek: null, perMonth: null,
-    status: 'nodata', aggressive: false };
-  if (current === null || !(target > 0)) return out;
-
-  out.pct = Math.max(0, Math.min(1, current / target));
-  out.need = Math.round((target - current) * 10) / 10;
-  if (out.need <= 0) { out.status = 'achieved'; return out; }
-  if (weeksLeft === null) { out.status = 'nodate'; return out; }
-  if (weeksLeft <= 0) { out.status = 'past'; return out; }
-
-  out.status = 'ok';
-  out.perWeek = Math.round(out.need / weeksLeft * 10) / 10;
-  out.perMonth = Math.round(out.perWeek * (52 / 12) * 10) / 10;
-  out.aggressive = goal.type === 'run' ? out.perWeek > current * 0.1 : out.perWeek > 5;
   return out;
 }
 
-// Weeks (Sun-Sat) of 'YYYY-MM-DD' strings for a month; null for padding cells.
-function monthMatrix(year, month0) {
-  const pad = n => String(n).padStart(2, '0');
-  const lead = new Date(year, month0, 1).getDay();
-  const count = new Date(year, month0 + 1, 0).getDate();
-  const cells = Array(lead).fill(null);
-  for (let d = 1; d <= count; d++) cells.push(`${year}-${pad(month0 + 1)}-${pad(d)}`);
-  while (cells.length % 7) cells.push(null);
-  const weeks = [];
-  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
-  return weeks;
-}
-
 if (typeof module !== 'undefined') module.exports = {
-  ratingFor, parseOFF, parseImport,
-  e1rm, topSet, keyOf, daysBetween, historyFor, suggestNext, goalProgress, monthMatrix
+  ratingFor, parseOFF,
+  daysBetween, addDays, weekOf, monthMatrix, fmtDay,
+  e1rm, topSet, volumeOf, keyOf, historyFor, suggestNext, liftSeries,
+  rangeStart, filterRange, liftSummary, dayTotals, foodDaily
 };

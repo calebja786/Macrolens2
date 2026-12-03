@@ -1,10 +1,14 @@
-// Caches the app shell and the barcode library so MacroLens opens offline.
-// Food lookups (Open Food Facts) still need a connection.
-const CACHE = 'macrolens-v3';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './logic.js'];
+// Offline support. App files are fetched fresh whenever you're online (so updates
+// show up on the next open) and fall back to the saved copy when you're not.
+const CACHE = 'ironlog-v4';
+const SHELL = ['./', './index.html', './logic.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(c => Promise.all(SHELL.map(u => c.add(new Request(u, { cache: 'reload' })))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', e => {
@@ -23,17 +27,24 @@ self.addEventListener('fetch', e => {
   // Never cache product lookups
   if (url.hostname.endsWith('openfoodfacts.org')) return;
 
-  // Cache-first for the shell and the scanner library, refreshing in the background
+  if (url.origin === location.origin) {
+    // Network first, saved copy as the offline fallback
+    e.respondWith(
+      fetch(new Request(req.url, { cache: 'no-cache' }))
+        .then(res => {
+          if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+          return res;
+        })
+        .catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || caches.match('./index.html')))
+    );
+    return;
+  }
+
+  // Third-party files (the barcode scanner library): saved copy first
   e.respondWith(
-    caches.match(req).then(hit => {
-      const net = fetch(req).then(res => {
-        if (res && (res.ok || res.type === 'opaque')) {
-          const copy = res.clone();
-          caches.open(CACHE).then(c => c.put(req, copy));
-        }
-        return res;
-      }).catch(() => hit);
-      return hit || net;
-    })
+    caches.match(req).then(hit => hit || fetch(req).then(res => {
+      if (res && (res.ok || res.type === 'opaque')) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+      return res;
+    }))
   );
 });
