@@ -230,9 +230,193 @@ function foodDaily(entries, endDay, n) {
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// Workouts: several exercises per day, grouped under one session id (sid)
+// ---------------------------------------------------------------------------
+
+// Groups lift items into sessions. Items saved before sessions existed have no sid,
+// so each one counts as its own one-exercise session.
+function groupSessions(items) {
+  const m = new Map();
+  (items || []).filter(isLift).forEach(i => {
+    const sid = i.sid || i.id;
+    if (!m.has(sid)) m.set(sid, { sid, day: i.day, name: i.session || '', items: [] });
+    const s = m.get(sid);
+    if (!s.name && i.session) s.name = i.session;
+    s.items.push(i);
+  });
+  const out = [...m.values()];
+  out.forEach(s => {
+    s.items.sort((a, b) => (a.t || 0) - (b.t || 0));
+    s.t = s.items[0].t || 0;
+    s.logged = s.items.some(i => i.log && workingSets(i.log.sets).length > 0);
+  });
+  return out.sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : a.t - b.t);
+}
+
+// ---------------------------------------------------------------------------
+// Major lifts, accessory suggestions
+// ---------------------------------------------------------------------------
+
+const DEFAULT_MAJOR = ['Bench Press', 'Incline Bench Press', 'Squat', 'Deadlift', 'Overhead Press'];
+const MAJOR_LABEL = { bench: 'Bench', incline: 'Incline bench', squat: 'Squat', deadlift: 'Deadlift', ohp: 'Overhead press' };
+
+// Which of the big barbell lifts a name refers to (or null for everything else).
+function majorLiftOf(name) {
+  const k = keyOf(name);
+  if (!k) return null;
+  const has = re => re.test(k);
+  if (has(/\b(romanian|rdl|stiff|good morning)\b/)) return null;
+  if (has(/\bincline\b/) && has(/\bbench\b/)) return has(/\b(dumbbell|db)\b/) ? null : 'incline';
+  if (has(/\bbench\b/)) return has(/\b(dumbbell|db|decline|close grip|close-grip|spoto)\b/) ? null : 'bench';
+  if (has(/\b(overhead press|ohp|military press|standing press|shoulder press)\b/)) return has(/\b(dumbbell|db|machine|arnold)\b/) ? null : 'ohp';
+  if (has(/\bdeadlift\b/)) return has(/\b(single|dumbbell|db)\b/) ? null : 'deadlift';
+  if (has(/\bsquat\b/)) return has(/\b(split|bulgarian|goblet|hack|overhead|jump|zercher|pistol)\b/) ? null : 'squat';
+  return null;
+}
+
+// History for a goal lift. Uses the exact name first; if that was never logged, falls back to
+// the same kind of lift (e.g. "Back Squat" counts for "Squat"), skipping names that have their own goal.
+function majorHistory(items, name, otherNames) {
+  const exact = historyFor(items, name);
+  if (exact.length) return exact;
+  const cat = majorLiftOf(name);
+  if (!cat) return exact;
+  const others = new Set((otherNames || []).map(keyOf));
+  return (items || [])
+    .filter(i => isLift(i) && i.log && workingSets(i.log.sets).length && majorLiftOf(i.name) === cat && !others.has(keyOf(i.name)))
+    .sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : (a.t || 0) - (b.t || 0));
+}
+
+// Common accessories for each big lift: [name, sets, reps, what it hits]
+const ACCESSORIES = {
+  bench: [['Incline Dumbbell Press', 3, 10, 'Upper chest'], ['Dumbbell Fly', 3, 12, 'Chest'], ['Tricep Pushdown', 3, 12, 'Triceps'],
+    ['Overhead Tricep Extension', 3, 12, 'Triceps'], ['Dips', 3, 10, 'Chest and triceps'], ['Lateral Raise', 3, 15, 'Side delts']],
+  incline: [['Cable Fly', 3, 12, 'Chest'], ['Dumbbell Bench Press', 3, 10, 'Chest'], ['Lateral Raise', 3, 15, 'Side delts'],
+    ['Tricep Pushdown', 3, 12, 'Triceps'], ['Push-ups', 3, 15, 'Chest'], ['Face Pull', 3, 15, 'Rear delts']],
+  squat: [['Leg Press', 3, 10, 'Quads'], ['Romanian Deadlift', 3, 8, 'Hamstrings'], ['Leg Extension', 3, 12, 'Quads'],
+    ['Leg Curl', 3, 12, 'Hamstrings'], ['Walking Lunge', 3, 12, 'Quads and glutes'], ['Standing Calf Raise', 4, 12, 'Calves'], ['Hanging Leg Raise', 3, 12, 'Abs']],
+  deadlift: [['Barbell Row', 3, 8, 'Back'], ['Lat Pulldown', 3, 10, 'Lats'], ['Pull-up', 3, 8, 'Lats'],
+    ['Back Extension', 3, 12, 'Lower back'], ['Leg Curl', 3, 12, 'Hamstrings'], ['Face Pull', 3, 15, 'Rear delts'], ['Dumbbell Shrug', 3, 12, 'Traps']],
+  ohp: [['Lateral Raise', 4, 15, 'Side delts'], ['Face Pull', 3, 15, 'Rear delts'], ['Rear Delt Fly', 3, 15, 'Rear delts'],
+    ['Dumbbell Shoulder Press', 3, 10, 'Shoulders'], ['Skull Crusher', 3, 10, 'Triceps'], ['Tricep Pushdown', 3, 12, 'Triceps']]
+};
+
+// Accessories for every big lift in a list of exercise names, minus ones already in the workout.
+function accessoriesFor(names, limit) {
+  const have = new Set((names || []).map(keyOf));
+  const majors = [...new Set((names || []).map(majorLiftOf).filter(Boolean))];
+  const seen = new Set(), out = [];
+  const depth = Math.max(0, ...majors.map(m => ACCESSORIES[m].length));
+  for (let i = 0; i < depth; i++) {            // interleave so each big lift gets represented
+    majors.forEach(m => {
+      const a = ACCESSORIES[m][i]; if (!a) return;
+      const k = keyOf(a[0]);
+      if (have.has(k) || seen.has(k)) return;
+      seen.add(k); out.push({ name: a[0], sets: a[1], reps: a[2], note: a[3], for: m });
+    });
+  }
+  return out.slice(0, limit || 8);
+}
+
+// ---------------------------------------------------------------------------
+// Goals with no deadline
+// ---------------------------------------------------------------------------
+
+// What a given estimated max is worth at a different rep count.
+const equivWeight = (e, reps) => { reps = Number(reps) > 0 ? Number(reps) : 1; return reps === 1 ? e : e / (1 + reps / 30); };
+
+// One point per logged day: the best set that day, converted to the goal's rep count.
+function goalSeries(history, reps) {
+  const byDay = {};
+  (history || []).forEach(h => {
+    const t = topSet(h.log.sets); if (!t) return;
+    byDay[h.day] = Math.max(byDay[h.day] || 0, equivWeight(t.e1rm, reps));
+  });
+  return Object.keys(byDay).sort().map(day => ({ day, value: Math.round(byDay[day] * 10) / 10 }));
+}
+
+// Least-squares slope (value per day) of a list of {day, value}.
+function slopePerDay(points) {
+  if (!points || points.length < 2) return 0;
+  const d0 = points[0].day, xs = points.map(p => daysBetween(d0, p.day)), ys = points.map(p => p.value);
+  const n = xs.length, mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n;
+  let num = 0, den = 0;
+  xs.forEach((x, i) => { num += (x - mx) * (ys[i] - my); den += (x - mx) * (x - mx); });
+  return den ? num / den : 0;
+}
+
+// goal: { goal, reps }. Returns how far along it is and how much is left to add.
+function majorProgress(goal, history, today, increment) {
+  const target = Number(goal.goal) || 0, reps = Number(goal.reps) > 0 ? Number(goal.reps) : 1;
+  const out = { target, reps, current: null, pct: 0, need: null, jumps: null, paceMonth: null, monthsLeft: null, status: 'nodata' };
+  const series = goalSeries(history, reps);
+  if (!series.length) { out.status = target > 0 ? 'nodata' : 'nogoal'; return out; }
+  const recent = series.filter(p => daysBetween(p.day, today) <= 90);
+  out.current = Math.round(Math.max(...(recent.length ? recent : series).map(p => p.value)) * 2) / 2;
+  if (!(target > 0)) { out.status = 'nogoal'; return out; }
+  out.pct = Math.max(0, Math.min(1, out.current / target));
+  out.need = Math.round((target - out.current) * 10) / 10;
+  if (out.need <= 0) { out.status = 'achieved'; return out; }
+  const step = increment > 0 ? increment : 5;
+  out.jumps = Math.ceil(out.need / step);
+  const win = series.filter(p => daysBetween(p.day, today) <= 120);
+  if (win.length >= 2 && daysBetween(win[0].day, win[win.length - 1].day) >= 14) {
+    const perMonth = slopePerDay(win) * 30.4;
+    if (perMonth > 0.05) { out.paceMonth = Math.round(perMonth * 10) / 10; out.monthsLeft = out.need / perMonth; }
+  }
+  out.status = 'ok';
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Body weight
+// ---------------------------------------------------------------------------
+
+function weightSeries(weights) {
+  const byDay = {};
+  (weights || []).slice().sort((a, b) => (a.t || 0) - (b.t || 0)).forEach(w => { if (w.w > 0) byDay[w.day] = Number(w.w); });
+  return Object.keys(byDay).sort().map(day => ({ day, value: byDay[day] }));
+}
+
+function weightSummary(weights) {
+  const s = weightSeries(weights);
+  if (!s.length) return null;
+  const a = s[0], b = s[s.length - 1];
+  return { start: a.value, startDay: a.day, current: b.value, currentDay: b.day, change: Math.round((b.value - a.value) * 10) / 10, count: s.length };
+}
+
+// ---------------------------------------------------------------------------
+// Meals
+// ---------------------------------------------------------------------------
+
+const MEALS = [['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['snacks', 'Snacks']];
+const mealForHour = h => h < 11 ? 'breakfast' : h < 16 ? 'lunch' : h < 21 ? 'dinner' : 'snacks';
+
+function entriesByMeal(entries, day) {
+  const out = {};
+  MEALS.forEach(([k]) => { out[k] = []; });
+  (entries || []).filter(e => e.day === day).sort((a, b) => (a.t || 0) - (b.t || 0))
+    .forEach(e => { (out[e.meal] || out.snacks).push(e); });
+  return out;
+}
+
+const mealKcal = list => (list || []).reduce((s, e) => s + (e.calories || 0), 0);
+
+// The most recent earlier day (within `lookback` days) that has foods in this meal.
+function lastDayWithMeal(entries, meal, beforeDay, lookback) {
+  for (let i = 1; i <= (lookback || 30); i++) {
+    const d = addDays(beforeDay, -i);
+    if ((entries || []).some(e => e.day === d && e.meal === meal)) return d;
+  }
+  return null;
+}
+
 if (typeof module !== 'undefined') module.exports = {
   ratingFor, parseOFF,
   daysBetween, addDays, weekOf, monthMatrix, fmtDay,
   e1rm, topSet, volumeOf, keyOf, historyFor, suggestNext, liftSeries,
-  rangeStart, filterRange, liftSummary, dayTotals, foodDaily
+  rangeStart, filterRange, liftSummary, dayTotals, foodDaily,
+  groupSessions, majorLiftOf, majorHistory, MAJOR_LABEL, accessoriesFor, ACCESSORIES, DEFAULT_MAJOR, equivWeight, goalSeries, slopePerDay, majorProgress,
+  weightSeries, weightSummary, MEALS, mealForHour, entriesByMeal, mealKcal, lastDayWithMeal
 };

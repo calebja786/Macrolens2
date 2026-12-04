@@ -152,9 +152,9 @@
   .reason { font-size:14px; margin:4px 0; color:var(--sub); }
   .badge { width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:18px; border:3px solid; flex:none; }
   .badge.big { width:72px; height:72px; font-size:32px; border-width:5px; }
-  .g { color:var(--green); border-color:var(--green); background:#32d74b22; }
-  .o { color:var(--orange); border-color:var(--orange); background:#ff9f0a22; }
-  .r { color:var(--red); border-color:var(--red); background:#ff453a22; }
+  .badge.g { color:var(--green); border-color:var(--green); background:#32d74b22; }
+  .badge.o { color:var(--orange); border-color:var(--orange); background:#ff9f0a22; }
+  .badge.r { color:var(--red); border-color:var(--red); background:#ff453a22; }
   #reader { width:100%; border-radius:16px; overflow:hidden; background:#111; min-height:240px; }
   .toast { position:fixed; left:50%; bottom:calc(var(--tab) + 18px + env(safe-area-inset-bottom)); transform:translateX(-50%);
     background:#3a3a3c; color:#fff; padding:11px 18px; border-radius:22px; font-size:15px; z-index:50; opacity:0; transition:opacity .25s; pointer-events:none; max-width:88vw; text-align:center; }
@@ -172,6 +172,30 @@
   .cell.sel .dot.p { border-color:#000; } .cell.sel .dot.l { background:#000; }
   .calnav { display:flex; align-items:center; justify-content:space-between; }
   .calnav button { font-size:26px; padding:2px 14px; color:var(--gold); }
+
+  /* v2 additions */
+  .cr.hdr { min-height:34px; padding:9px 16px 6px; background:#232325; }
+  .cr.hdr .t { font-size:12px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:var(--gold); }
+  .chips { display:flex; gap:8px; overflow-x:auto; margin:0 -16px; padding:0 16px 12px; scrollbar-width:none; }
+  .chips::-webkit-scrollbar { display:none; }
+  .chip { flex:none; padding:7px 14px; border-radius:18px; background:var(--card2); font-size:14px; font-weight:600; white-space:nowrap; }
+  .chip.on { background:var(--gold); color:#000; }
+  .pill { background:var(--gold); color:#000; font-weight:800; font-size:14px; padding:6px 16px; border-radius:16px; flex:none; }
+  .more { color:var(--sub); font-size:18px; padding:4px 8px; line-height:1; flex:none; letter-spacing:.08em; font-weight:700; }
+  .addb { width:34px; height:34px; border-radius:50%; background:var(--card2); color:var(--gold); font-size:24px; font-weight:600; flex:none; display:flex; align-items:center; justify-content:center; line-height:1; }
+  .three { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:4px 0 12px; }
+  .three button { background:var(--card); border-radius:12px; padding:12px 4px; font-size:14px; font-weight:700; color:var(--gold); display:flex; flex-direction:column; gap:4px; align-items:center; }
+  .cr input[type=checkbox] { flex:none; width:24px; height:24px; accent-color:var(--gold); }
+  .exc { margin-bottom:12px; }
+  .exc .en { text-align:left; font-weight:700; }
+  .exc .xr { color:var(--sub); font-size:22px; padding:2px 6px; flex:none; }
+  .setrow.plan .no { width:40px; }
+  .setrow.plan input { width:62px; }
+  .sg .s { margin-top:0; }
+  .mline { font-size:14px; color:var(--sub); white-space:normal; }
+  #logSheet,#weightSheet { z-index:22; }
+  #servSheet { z-index:30; }
+  #actSheet { z-index:40; }
 </style>
 </head>
 <body>
@@ -189,8 +213,11 @@
   </div>
   <div class="week" id="weekStrip"></div>
 
-  <div class="shr"><div class="sh" id="dayTitle"></div><button class="link" id="addLift">+ Add lift</button></div>
+  <div class="shr"><div class="sh" id="dayTitle"></div><button class="link" id="addLift">+ Workout</button></div>
   <div id="dayLifts"></div>
+
+  <div class="shr"><div class="sh">Progress</div></div>
+  <div id="progress"></div>
 
   <div class="shr"><div class="sh">Nutrition</div></div>
   <button class="card tapcard" id="nutCard"></button>
@@ -202,7 +229,7 @@
   <input class="search" type="search" id="liftSearch" placeholder="Search lifts" autocomplete="off">
   <div class="sh">Exercises</div>
   <div id="exerciseList"></div>
-  <div class="sh">Recent sessions</div>
+  <div class="sh">Recent workouts</div>
   <div id="recentList"></div>
 </main>
 
@@ -217,18 +244,21 @@
     <button class="link" id="fToday">Today</button>
   </div>
   <div class="card" id="foodSummary"></div>
-  <div class="two"><button class="btn" id="scanBtn">📷 Scan</button><button class="btn sec" id="manualBtn">+ Add food</button></div>
-  <div id="quickAdd"></div>
-  <div class="sh">Eaten</div>
-  <div id="foodList"></div>
+  <button class="btn sec" id="scanBtn" style="margin:6px 0 14px">📷 Scan a barcode</button>
+  <div id="mealList"></div>
   <div class="shr"><div class="sh">Trends</div>
     <div class="seg mini" id="foodRange" style="margin-bottom:8px"><button data-fr="W" class="on">7 days</button><button data-fr="M">30 days</button></div></div>
   <div class="card" id="foodTrend"></div>
+  <div class="card" id="macroTrend"></div>
 </main>
 
 <!-- ============ SETTINGS ============ -->
 <main class="tab" id="tab-settings">
   <header class="lt"><div class="kicker">Preferences</div><h1 class="title">Settings</h1><i class="goldbar"></i></header>
+  <div class="sh">Major lifts &amp; goals</div>
+  <div id="majorList"></div>
+  <button class="btn sec small" id="addMajor">+ Add major lift</button>
+  <p class="note">Set the weight you want to reach in each lift. There's no deadline. The app estimates your current strength from your logged sets and shows how much is left to add. "Goal is for" is the reps: 1 means your max single, 5 means a set of five.</p>
   <div class="sh">Daily macro goals</div>
   <div class="group">
     <label class="cr"><span class="grow">Calories (kcal)</span><input type="number" inputmode="decimal" id="gCal"></label>
@@ -240,7 +270,7 @@
   <div class="group">
     <label class="cr"><span class="grow">Add when reps are hit (lb)</span><input type="number" inputmode="decimal" id="gInc"></label>
   </div>
-  <p class="note">When you hit every planned rep on your top weight, the app suggests adding this much next time. You can set a different jump for any lift when you edit it.</p>
+  <p class="note">When you hit every planned rep on your top weight, the app suggests adding this much next time. You can set a different jump for any lift inside a workout.</p>
   <div class="sh">Your data</div>
   <div class="group" id="dataGroup"></div>
   <p class="note" id="dataNote"></p>
@@ -255,6 +285,7 @@
 </div></nav>
 
 <datalist id="exNames"></datalist>
+<datalist id="sessNames"></datalist>
 
 <!-- ============ SHEETS ============ -->
 <div class="sheet" id="calSheet"><div class="inner">
@@ -263,13 +294,31 @@
 </div></div>
 
 <div class="sheet" id="itemSheet"><div class="inner">
-  <div class="nav"><button class="link l" data-close="itemSheet">Cancel</button><h3 id="itemTitle">Lift</h3><button class="link r" id="saveItem">Save</button></div>
+  <div class="nav"><button class="link l" data-close="itemSheet">Cancel</button><h3 id="itemTitle">Workout</h3><button class="link r" id="saveItem">Save</button></div>
   <div id="itemBody"></div>
 </div></div>
 
 <div class="sheet" id="exSheet"><div class="inner">
   <div class="nav"><button class="link l" data-close="exSheet">‹ Lifts</button><h3 id="exTitle">Lift</h3><button class="link r" id="exAdd">+ Add</button></div>
   <div id="exBody"></div>
+</div></div>
+
+<div class="sheet" id="logSheet"><div class="inner">
+  <div class="nav"><button class="link l" data-close="logSheet">Done</button><h3 id="logTitle">Log food</h3><span></span></div>
+  <div class="note" id="logDay" style="margin:0 4px 8px"></div>
+  <div class="three">
+    <button id="lgScan"><span style="font-size:22px">📷</span>Scan</button>
+    <button id="lgQuick"><span style="font-size:22px">⚡</span>Quick add</button>
+    <button id="lgNew"><span style="font-size:22px">＋</span>Create food</button>
+  </div>
+  <input class="search" type="search" id="logSearch" placeholder="Search your foods" autocomplete="off">
+  <div class="seg" id="logSeg" style="margin-top:10px"><button data-ls="recent" class="on">Recent</button><button data-ls="my">My foods</button><button data-ls="meals">Meals</button></div>
+  <div id="logList" style="margin-top:12px"></div>
+</div></div>
+
+<div class="sheet" id="weightSheet"><div class="inner">
+  <div class="nav"><button class="link l" data-close="weightSheet">Done</button><h3>Body weight</h3><span></span></div>
+  <div id="weightBody"></div>
 </div></div>
 
 <div class="sheet" id="manualSheet"><div class="inner">
@@ -284,9 +333,19 @@
   <div id="manualExtra"></div>
 </div></div>
 
+<div class="sheet" id="servSheet"><div class="inner">
+  <div class="nav"><button class="link l" data-close="servSheet">Cancel</button><h3>Add food</h3><span></span></div>
+  <div id="servBody"></div>
+</div></div>
+
 <div class="sheet" id="scanSheet"><div class="inner">
   <div class="nav"><button class="link l" id="closeScan">Close</button><h3>Scan food</h3><span></span></div>
   <div id="scanBody"></div>
+</div></div>
+
+<div class="sheet" id="actSheet"><div class="inner">
+  <div class="nav"><button class="link l" data-close="actSheet">Close</button><h3 id="actTitle"></h3><span></span></div>
+  <div id="actBody"></div>
 </div></div>
 
 <div class="toast" id="toast"></div>
@@ -302,9 +361,10 @@
   // If iOS clears one, the other restores it on the next open.
   // =====================================================================
   const KEY = 'macrolens-data-v1';          // same key as the earlier versions, so old food logs carry over
+  const defaultMajor = () => DEFAULT_MAJOR.map((name, i) => ({ id:'m' + (i + 1), name, goal:'', reps:1 }));
   const defaults = () => ({
     goals: { calories:2200, protein:150, carbs:230, fat:70 },
-    entries: [], items: [],
+    entries: [], items: [], weights: [], major: defaultMajor(), myFoods: [], meals: [],
     settings: { increment:5, increments:{} },
     lastBackup: 0, _savedAt: 0
   });
@@ -313,8 +373,12 @@
     s.goals = Object.assign(defaults().goals, s.goals || {});
     s.settings = Object.assign({ increment:5, increments:{} }, s.settings || {});
     if (!s.settings.increments || typeof s.settings.increments !== 'object') s.settings.increments = {};
-    if (!Array.isArray(s.entries)) s.entries = [];
-    if (!Array.isArray(s.items)) s.items = [];
+    ['entries', 'items', 'weights', 'myFoods', 'meals'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
+    if (!Array.isArray(s.major)) s.major = defaultMajor();
+    s.major = s.major.filter(m => m && typeof m === 'object').map((m, i) => ({
+      id: m.id || 'm' + i + Math.random().toString(36).slice(2, 6), name: String(m.name || ''),
+      goal: Number(m.goal) > 0 ? Number(m.goal) : '', reps: Number(m.reps) > 0 ? Math.round(Number(m.reps)) : 1 }));
+    s.entries.forEach(e => { if (!e.meal) e.meal = e.t ? mealForHour(new Date(e.t).getHours()) : 'snacks'; });
     return s;
   };
 
@@ -391,7 +455,9 @@
   const liftItems = () => state.items.filter(isLift);
   const incFor = name => state.settings.increments[keyOf(name)] || state.settings.increment || 5;
   const COMMON = ['Squat','Bench Press','Deadlift','Overhead Press','Barbell Row','Pull-up','Romanian Deadlift',
-    'Incline Bench Press','Lat Pulldown','Leg Press','Dumbbell Curl','Tricep Pushdown','Lateral Raise','Leg Curl'];
+    'Incline Bench Press','Lat Pulldown','Leg Press','Dumbbell Curl','Tricep Pushdown','Lateral Raise','Leg Curl',
+    'Barbell Curl','Hammer Curl','Preacher Curl','Skull Crusher','Overhead Tricep Extension','Face Pull','Cable Fly','Dips','Incline Dumbbell Press',
+    'Dumbbell Shoulder Press','Leg Extension','Standing Calf Raise','Walking Lunge','Back Extension','Dumbbell Shrug'];
 
   function setsText(sets) {
     const s = workingSets(sets); if (!s.length) return '';
@@ -422,8 +488,33 @@
   }
 
   // =====================================================================
+  // Goals (major lifts)
+  // =====================================================================
+  const prog = { sel:'weight', range:'6M' };
+  const majorsActive = () => state.major.filter(m => m.name.trim());
+  const majorHist = m => majorHistory(liftItems(), m.name, state.major.filter(x => x !== m).map(x => x.name));
+  const majorStat = m => majorProgress(m, majorHist(m), dayKey(), incFor(m.name));
+  const etaText = mo => mo < 1 ? 'under a month' : mo < 24 ? '~' + Math.round(mo) + ' mo' : '~' + (mo / 12).toFixed(1) + ' yr';
+  const jumpsText = (n, inc) => `about ${n} jump${n === 1 ? '' : 's'} of ${fmt(inc)} lb`;
+
+  function majorLine(m) {
+    if (!m.name.trim()) return '';
+    const p = majorStat(m), inc = incFor(m.name);
+    if (p.status === 'achieved') return 'Goal reached 🎉 Set a new one.';
+    if (p.status === 'nogoal') return p.current ? `Now ${fmt(p.current)} lb. Set a goal to see how much to add.` : 'Set a goal to start tracking.';
+    if (p.status === 'nodata') return `Goal ${fmt(p.target)} lb. Log this lift to start tracking.`;
+    return `Now ${fmt(p.current)} lb · add ${fmt(p.need)} lb (${jumpsText(p.jumps, inc)})` + (p.monthsLeft ? ' · ' + etaText(p.monthsLeft) : '');
+  }
+
+  // =====================================================================
   // TODAY tab
   // =====================================================================
+  function sessionGroup(s) {
+    const head = s.name || s.items.length > 1
+      ? `<button class="cr hdr" data-sid="${esc(s.sid)}"><div class="t grow">${esc(s.name || 'Workout')}</div><span class="link" style="font-size:14px">Edit</span></button>` : '';
+    return `<div class="group" style="margin-bottom:10px">${head}${s.items.map(liftRow).join('')}</div>`;
+  }
+
   function renderToday() {
     const today = dayKey();
     $('tKicker').textContent = dateOf(sel).toLocaleDateString([], { weekday:'long', month:'long', day:'numeric' });
@@ -437,9 +528,11 @@
     }).join('');
 
     $('dayTitle').textContent = sel === today ? "Today's lifts" : longDate(sel);
-    const its = (byDay[sel] || []).slice().sort((a, b) => (a.t || 0) - (b.t || 0));
-    $('dayLifts').innerHTML = `<div class="group">${its.length ? its.map(liftRow).join('')
-      : '<div class="cr"><span class="s">Nothing planned. Tap + Add lift to plan or log one.</span></div>'}</div>`;
+    const sessions = groupSessions(byDay[sel] || []);
+    $('dayLifts').innerHTML = sessions.length ? sessions.map(sessionGroup).join('')
+      : '<div class="group"><div class="cr"><span class="s">Nothing planned. Tap + Workout to plan or log one.</span></div></div>';
+
+    renderProgress();
 
     const t = dayTotals(state.entries, sel), g = state.goals;
     const circ = 2 * Math.PI * 44, pct = Math.min(1, g.calories > 0 ? t.calories / g.calories : 0);
@@ -456,20 +549,76 @@
         <div class="grow">${bar('Protein', t.protein, g.protein, 'g', 'var(--red)')}${bar('Carbs', t.carbs, g.carbs, 'g', 'var(--blue)')}${bar('Fat', t.fat, g.fat, 'g', 'var(--orange)')}</div>
       </div>`;
 
-    // gentle reminder to back up
-    const n = state.items.length + state.entries.length;
+    const n = state.items.length + state.entries.length + state.weights.length;
     $('nudge').innerHTML = (n >= 8 && Date.now() - (state.lastBackup || 0) > 14 * 864e5)
       ? `<button class="card tapcard nudge" id="nudgeBtn"><b>Back up your data</b><div class="s">Save a copy to Files so you never lose your log. Tap to do it →</div></button>` : '';
   }
 
+  function renderProgress() {
+    const today = dayKey(), majors = majorsActive();
+    if (prog.sel !== 'weight' && !majors.some(m => m.id === prog.sel)) prog.sel = 'weight';
+    const chips = [{ id:'weight', label:'Weight' }].concat(majors.map(m => ({ id:m.id, label:m.name })));
+    let body = '';
+    if (prog.sel === 'weight') {
+      const ws = weightSeries(state.weights), sum = weightSummary(state.weights);
+      if (!sum) body = `<div class="empty" style="padding:22px 0 12px">No weigh-ins yet.</div><button class="btn small" data-wlog>+ Log weight</button>`;
+      else {
+        const pts = filterRange(ws, prog.range, today), start = rangeStart(prog.range, today) || ws[0].day;
+        body = `<div style="margin:14px 2px 0"><div class="kicker">Body weight</div><div class="big">${fmt(sum.current)} <small>lb</small></div>
+          <div class="sub">${sum.change > 0 ? '+' : ''}${fmt(sum.change)} lb since ${esc(shortDate(sum.startDay))}</div></div>
+          ${lineChart(pts, start, today)}<button class="btn sec small" data-wlog style="margin-top:8px">Log weight · see all entries</button>`;
+      }
+    } else {
+      const m = majors.find(x => x.id === prog.sel), p = majorStat(m), inc = incFor(m.name), hist = majorHist(m);
+      const series = goalSeries(hist, m.reps), pts = filterRange(series, prog.range, today);
+      const start = rangeStart(prog.range, today) || (series.length ? series[0].day : today);
+      const label = m.reps === 1 ? 'Est. 1-rep max' : `Est. best for ${m.reps} reps`;
+      const sug = suggestNext(hist, { targetReps: 0, increment: inc });
+      let extra = '';
+      if (p.status === 'ok') {
+        extra = `<div class="stats" style="margin-top:12px">
+          <div class="stat gold"><div class="k">To add</div><div class="v">${fmt(p.need)} <small>lb</small></div><div class="d">${jumpsText(p.jumps, inc)}</div></div>
+          <div class="stat"><div class="k">Next lift</div><div class="v">${sug ? fmt(sug.weight) : '—'} <small>${sug ? 'lb' : ''}</small></div><div class="d">${sug ? esc(sug.reason) : 'Log it first'}</div></div>
+          <div class="stat"><div class="k">Pace</div><div class="v">${p.paceMonth ? '+' + fmt(p.paceMonth) : '—'} <small>${p.paceMonth ? 'lb / mo' : ''}</small></div><div class="d">${p.paceMonth ? 'Recent trend' : 'Needs a few weeks of data'}</div></div>
+          <div class="stat"><div class="k">At this pace</div><div class="v" style="font-size:21px;padding-top:4px">${p.monthsLeft ? etaText(p.monthsLeft) : '—'}</div><div class="d">to ${fmt(p.target)} lb</div></div></div>`;
+      } else if (p.status === 'achieved') {
+        extra = `<div class="card nudge"><b>Goal reached 🎉</b><div class="s">Set a higher goal in Settings.</div></div>`;
+      } else if (p.status === 'nogoal') {
+        extra = `<button class="card tapcard nudge" data-goset><b>Set a goal for ${esc(m.name)}</b><div class="s">Pick a target in Settings and this shows how much to add →</div></button>`;
+      } else {
+        extra = `<p class="note">Goal ${fmt(p.target)} lb. Log ${esc(m.name)} in a workout to start tracking.</p>`;
+      }
+      body = `<div style="margin:14px 2px 0"><div class="kicker">${label}</div><div class="big">${p.current ? fmt(p.current) : '—'} <small>${p.target ? '/ ' + fmt(p.target) + ' lb goal' : 'lb'}</small></div></div>
+        ${lineChart(pts, start, today, p.target)}${extra}`;
+    }
+    const big = majors.length ? `<div class="sh">Big lifts</div><div class="group">${majors.map(m => {
+      const p = majorStat(m);
+      return `<button class="cr" data-pgc="${esc(m.id)}"><div class="grow"><div class="t">${esc(m.name)}</div>
+        <div class="bar"><i style="width:${Math.round(p.pct * 100)}%;background:${p.status === 'achieved' ? 'var(--green)' : 'var(--gold)'}"></i></div></div>
+        <span class="sub">${p.current ? fmt(p.current) : '—'}${p.target ? ' / ' + fmt(p.target) : ''}</span><span class="chev">›</span></button>`;
+    }).join('')}</div>` : '<p class="note">Add your major lifts and goals in Settings to track them here.</p>';
+    $('progress').innerHTML = `<div class="card">
+      <div class="chips">${chips.map(c => `<button class="chip ${c.id === prog.sel ? 'on' : ''}" data-pgc="${esc(c.id)}">${esc(c.label)}</button>`).join('')}</div>
+      <div class="seg" id="pgRange">${['M', '6M', 'Y', 'ALL'].map(r => `<button data-pgr="${r}" class="${prog.range === r ? 'on' : ''}">${r === 'ALL' ? 'All' : r}</button>`).join('')}</div>
+      ${body}</div>${big}`;
+  }
+
+  $('progress').addEventListener('click', ev => {
+    const c = ev.target.closest('[data-pgc]'); if (c) { prog.sel = c.dataset.pgc; renderProgress(); return; }
+    const r = ev.target.closest('[data-pgr]'); if (r) { prog.range = r.dataset.pgr; renderProgress(); return; }
+    if (ev.target.closest('[data-wlog]')) { openWeight(); return; }
+    if (ev.target.closest('[data-goset]')) showTab('settings');
+  });
   $('wkPrev').addEventListener('click', () => { sel = addDays(sel, -7); renderToday(); });
   $('wkNext').addEventListener('click', () => { sel = addDays(sel, 7); renderToday(); });
   $('weekStrip').addEventListener('click', ev => { const b = ev.target.closest('[data-wday]'); if (b) { sel = b.dataset.wday; renderToday(); } });
   $('nutCard').addEventListener('click', () => showTab('food'));
-  $('addLift').addEventListener('click', () => openItem(null, sel));
+  $('addLift').addEventListener('click', () => openWorkout(null, sel));
   document.addEventListener('click', ev => {
     if (ev.target.closest('#nudgeBtn')) showTab('settings');
-    const di = ev.target.closest('[data-item]'); if (di) openItem(di.dataset.item);
+    const ds = ev.target.closest('[data-sid]'); if (ds) { openWorkout(ds.dataset.sid); return; }
+    const di = ev.target.closest('[data-item]');
+    if (di) { const it = state.items.find(x => x.id === di.dataset.item); if (it) openWorkout(it.sid || it.id); }
   });
 
   // =====================================================================
@@ -493,13 +642,14 @@
       const sub = g.last ? `${shortDate(g.last.day)} · ${setsText(g.last.log.sets)}` : 'Planned, not logged yet';
       return `<button class="cr" data-ex="${esc(g.k)}"><div class="grow"><div class="t">${esc(g.name)}</div><div class="s">${esc(sub)}</div></div>
         ${sug ? `<span class="nx"><b>${fmt(sug.weight)}</b> lb<br><i>next</i></span>` : ''}<span class="chev">›</span></button>`;
-    }).join('')}</div>` : `<div class="group"><div class="cr"><span class="s">${q ? 'No lifts match.' : 'No lifts yet. Log your first one from Today.'}</span></div></div>`;
+    }).join('')}</div>` : `<div class="group"><div class="cr"><span class="s">${q ? 'No lifts match.' : 'No lifts yet. Log your first workout from Today.'}</span></div></div>`;
 
-    const recent = liftItems().filter(i => i.log && workingSets(i.log.sets).length)
-      .sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : (b.t || 0) - (a.t || 0)).slice(0, 12);
-    $('recentList').innerHTML = recent.length ? `<div class="group">${recent.map(i =>
-      `<button class="cr" data-item="${i.id}"><div class="grow"><div class="t">${esc(i.name)}</div><div class="s">${esc(longDate(i.day))} · ${esc(setsText(i.log.sets))}</div></div><span class="chev">›</span></button>`).join('')}</div>`
-      : '<div class="group"><div class="cr"><span class="s">Nothing logged yet.</span></div></div>';
+    const recent = groupSessions(state.items).filter(s => s.logged)
+      .sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : b.t - a.t).slice(0, 12);
+    $('recentList').innerHTML = recent.length ? `<div class="group">${recent.map(s => {
+      const names = s.items.filter(i => i.log).map(i => i.name).join(', ');
+      return `<button class="cr" data-sid="${esc(s.sid)}"><div class="grow"><div class="t">${esc(s.name || s.items[0].name)}</div><div class="s">${esc(longDate(s.day))} · ${esc(names)}</div></div><span class="chev">›</span></button>`;
+    }).join('')}</div>` : '<div class="group"><div class="cr"><span class="s">Nothing logged yet.</span></div></div>';
   }
   $('liftSearch').addEventListener('input', renderLifts);
   $('tab-lifts').addEventListener('click', ev => { const b = ev.target.closest('[data-ex]'); if (b) openExercise(b.dataset.ex); });
@@ -524,10 +674,11 @@
     return { lo, hi: lo + n * ticks, n, ticks };
   }
 
-  function lineChart(pts, startDay, endDay) {
+  function lineChart(pts, startDay, endDay, goal) {
     if (!pts.length) return '<div class="empty">No data in this range</div>';
     const W = 340, H = 190, pl = 6, pr = 46, pt = 12, pb = 24, pw = W - pl - pr, ph = H - pt - pb;
     const vals = pts.map(p => p.value);
+    if (goal > 0) vals.push(goal);
     const sc = niceScale(Math.min(...vals), Math.max(...vals));
     const total = daysBetween(startDay, endDay);
     const X = d => total <= 0 ? pl + pw / 2 : pl + pw * Math.min(1, Math.max(0, daysBetween(startDay, d) / total));
@@ -539,10 +690,13 @@
     }
     const line = pts.map(p => `${X(p.day).toFixed(1)},${Y(p.value).toFixed(1)}`).join(' ');
     const dots = pts.map((p, i) => `<circle cx="${X(p.day).toFixed(1)}" cy="${Y(p.value).toFixed(1)}" r="${i === pts.length - 1 ? 5 : 3.5}" fill="${i === pts.length - 1 ? '#e9b949' : '#000'}" stroke="#e9b949" stroke-width="2"/>`).join('');
-    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Chart">${g}
+    const gl = goal > 0 ? `<line x1="${pl}" x2="${W - pr}" y1="${Y(goal)}" y2="${Y(goal)}" stroke="#32d74b" stroke-width="1.4" stroke-dasharray="5 4"/>
+      <text x="${pl + 2}" y="${Y(goal) - 4}" style="fill:#32d74b;font-weight:700">Goal ${commas(goal)}</text>` : '';
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Chart">${g}${gl}
       ${pts.length > 1 ? `<polyline points="${line}" fill="none" stroke="#e9b949" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : ''}${dots}
       <text x="${pl}" y="${H - 6}">${esc(shortDate(startDay))}</text><text x="${W - pr}" y="${H - 6}" text-anchor="end">${esc(shortDate(endDay))}</text></svg>`;
   }
+
 
   function renderExercise() {
     const items = liftItems().filter(i => keyOf(i.name) === ex.key);
@@ -590,12 +744,22 @@
   });
   $('exAdd').addEventListener('click', () => {
     const items = liftItems().filter(i => keyOf(i.name) === ex.key);
-    openItem(null, dayKey(), items.length ? items[items.length - 1].name : '');
+    openWorkout(null, dayKey(), '', [items.length ? items[items.length - 1].name : '']);
   });
 
   // =====================================================================
   // FOOD tab
   // =====================================================================
+  const mealLabel = k => (MEALS.find(m => m[0] === k) || MEALS[3])[1];
+  const mealSeg = cur => `<div class="seg" data-mealseg>${MEALS.map(([k, l]) => `<button data-mp="${k}" class="${k === cur ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const dayWord = d => d === dayKey() ? 'today' : shortDate(d);
+  let seq = 0;
+  function addEntry(f, factor, meal, day) {
+    state.entries.push({ id: uid(), t: Date.now() + (seq++ % 1000), day, meal, name: f.name,
+      calories: f.calories * factor, protein: f.protein * factor, carbs: f.carbs * factor, fat: f.fat * factor, score: f.score || null });
+  }
+  const macroLine = e => `P ${r0(e.protein)}g · C ${r0(e.carbs)}g · F ${r0(e.fat)}g`;
+
   function renderFood() {
     const today = dayKey();
     $('fLabel').textContent = sel === today ? 'Today' : longDate(sel);
@@ -606,46 +770,47 @@
         <div style="text-align:right"><div class="big" style="color:${left < 0 ? 'var(--red)' : 'var(--gold)'}">${commas(Math.abs(left))}</div><div class="sub">${left < 0 ? 'over' : 'left'}</div></div></div>
       ${bar('Protein', t.protein, g.protein, 'g', 'var(--red)')}${bar('Carbs', t.carbs, g.carbs, 'g', 'var(--blue)')}${bar('Fat', t.fat, g.fat, 'g', 'var(--orange)')}`;
 
-    // quick add: re-log something you've eaten before
-    const seen = new Set(), recent = [];
-    state.entries.slice().sort((a, b) => (b.t || 0) - (a.t || 0)).forEach(e => { const k = keyOf(e.name); if (!seen.has(k) && recent.length < 6) { seen.add(k); recent.push(e); } });
-    $('quickAdd').innerHTML = recent.length ? `<div class="sh">Quick add</div><div class="group">${recent.map(e =>
-      `<button class="cr" data-quick="${e.id}"><div class="grow"><div class="t">${esc(e.name)}</div><div class="s">${r0(e.calories)} kcal · P ${r0(e.protein)}g · C ${r0(e.carbs)}g · F ${r0(e.fat)}g</div></div><span class="link" style="font-size:24px">+</span></button>`).join('')}</div>` : '';
+    const by = entriesByMeal(state.entries, sel);
+    $('mealList').innerHTML = MEALS.map(([k, label]) => {
+      const list = by[k];
+      return `<div class="group" style="margin-bottom:12px">
+        <div class="cr"><div class="grow"><div class="t">${label}</div><div class="s">${list.length ? list.length + ' food' + (list.length > 1 ? 's' : '') : 'Nothing logged'}</div></div>
+          ${list.length ? `<span class="sub">${commas(mealKcal(list))} kcal</span>` : ''}
+          <button class="pill" data-log="${k}">Log</button><button class="more" data-menu="${k}" aria-label="${label} options">•••</button></div>
+        ${list.map(e => `<button class="cr" data-food="${e.id}">${e.score ? `<span class="badge ${cls(e.score)}" style="width:34px;height:34px;font-size:14px;border-width:2.5px">${e.score}</span>` : ''}
+          <div class="grow"><div class="t">${esc(e.name)}</div><div class="s">${macroLine(e)}</div></div>
+          <span class="sub">${r0(e.calories)}</span><span class="chev">›</span></button>`).join('')}</div>`;
+    }).join('');
 
-    const list = state.entries.filter(e => e.day === sel).sort((a, b) => (b.t || 0) - (a.t || 0));
-    $('foodList').innerHTML = list.length ? `<div class="group">${list.map(e =>
-      `<button class="cr" data-food="${e.id}">${e.score ? `<span class="badge ${cls(e.score)}" style="width:36px;height:36px;font-size:15px">${e.score}</span>` : ''}
-        <div class="grow"><div class="t">${esc(e.name)}</div><div class="s">P ${r0(e.protein)}g · C ${r0(e.carbs)}g · F ${r0(e.fat)}g</div></div>
-        <span class="sub">${r0(e.calories)} kcal</span><span class="chev">›</span></button>`).join('')}</div>`
-      : '<div class="group"><div class="cr"><span class="s">Nothing logged for this day. Scan or add a food.</span></div></div>';
-
-    // trends
     const n = foodRange === 'W' ? 7 : 30, data = foodDaily(state.entries, sel, n);
     const withData = data.filter(d => d.calories > 0);
     const avg = k => withData.length ? withData.reduce((s, d) => s + d[k], 0) / withData.length : 0;
     $('foodTrend').innerHTML = (withData.length ? `<div class="row between" style="margin-bottom:4px">
         <div><div class="kicker">Daily average</div><div class="big">${commas(avg('calories'))} <small>kcal</small></div></div>
-        <div class="sub" style="text-align:right">P ${r0(avg('protein'))}g<br>C ${r0(avg('carbs'))}g · F ${r0(avg('fat'))}g</div></div>` : '')
-      + barChart(data, g.calories);
+        <div class="sub" style="text-align:right">${n} day view</div></div>` : '<div class="kicker">Calories</div>')
+      + barChart(data, 'calories', g.calories, '#e9b949', false);
+    $('macroTrend').innerHTML = `<div class="kicker">Macros · ${n}-day average</div>` + [['protein', 'Protein', '#ff453a'], ['carbs', 'Carbs', '#0a84ff'], ['fat', 'Fat', '#ff9f0a']].map(([k, l, c]) =>
+      `<div class="mrow"><div class="row"><b class="grow">${l}</b><span class="sub">avg ${r0(avg(k))} g · goal ${r0(g[k])} g</span></div>${barChart(data, k, g[k], c, true)}</div>`).join('')
+      + '<div class="sub">Averages count only days with food logged. Tap a bar to open that day.</div>';
   }
 
-  function barChart(data, goal) {
-    const W = 340, H = 170, pl = 4, pr = 40, pt = 10, pb = 22, pw = W - pl - pr, ph = H - pt - pb;
-    const max = Math.max(goal * 1.15, ...data.map(d => d.calories), 100);
+  function barChart(data, key, goal, color, compact) {
+    const W = 340, H = compact ? 100 : 170, pl = 4, pr = 40, pt = 10, pb = 22, pw = W - pl - pr, ph = H - pt - pb;
+    const max = Math.max(goal * 1.15, ...data.map(d => d[key]), key === 'calories' ? 100 : 10);
     const sc = niceScale(0, max);
     const Y = v => pt + ph - ph * v / sc.hi, slot = pw / data.length, bw = Math.max(3, slot * 0.62);
     let g = '';
     for (let i = 0; i <= sc.ticks; i++) { const v = sc.n * i, y = Y(v); g += `<line x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="#2c2c2e"/><text x="${W - pr + 6}" y="${y + 3.5}">${commas(v)}</text>`; }
     const bars = data.map((d, i) => {
-      const x = pl + slot * i + (slot - bw) / 2, h = Math.max(0, ph * d.calories / sc.hi);
-      return `<rect x="${x.toFixed(1)}" y="${(pt + ph - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(4, bw / 2)}" fill="#e9b949" opacity="${d.day === sel ? 1 : .55}"/>
+      const x = pl + slot * i + (slot - bw) / 2, h = Math.max(0, ph * d[key] / sc.hi);
+      return `<rect x="${x.toFixed(1)}" y="${(pt + ph - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(4, bw / 2)}" fill="${color}" opacity="${d.day === sel ? 1 : .55}"/>
         <rect x="${(pl + slot * i).toFixed(1)}" y="${pt}" width="${slot.toFixed(1)}" height="${ph}" fill="transparent" data-bar="${d.day}"/>`;
     }).join('');
     const gy = Y(goal);
-    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Calories per day">${g}${bars}
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${key} per day">${g}${bars}
       <line x1="${pl}" x2="${W - pr}" y1="${gy}" y2="${gy}" stroke="#ff453a" stroke-width="1.2" stroke-dasharray="4 3"/>
-      <text x="${pl}" y="${H - 6}">${esc(shortDate(data[0].day))}</text><text x="${W - pr}" y="${H - 6}" text-anchor="end">${esc(shortDate(data[data.length - 1].day))}</text></svg>
-      <div class="sub" style="margin-top:2px"><span style="color:var(--red)">- - -</span> calorie goal · tap a bar to open that day</div>`;
+      <text x="${pl}" y="${H - 6}">${esc(shortDate(data[0].day))}</text><text x="${W - pr}" y="${H - 6}" text-anchor="end">${esc(shortDate(data[data.length - 1].day))}</text></svg>`
+      + (compact ? '' : `<div class="sub" style="margin-top:2px"><span style="color:var(--red)">- - -</span> goal · tap a bar to open that day</div>`);
   }
 
   $('fPrev').addEventListener('click', () => { sel = addDays(sel, -1); renderFood(); });
@@ -658,167 +823,378 @@
     renderFood();
   });
   $('tab-food').addEventListener('click', ev => {
-    const bar = ev.target.closest('[data-bar]'); if (bar) { sel = bar.dataset.bar; renderFood(); window.scrollTo(0, 0); return; }
-    const q = ev.target.closest('[data-quick]');
-    if (q) {
-      const e = state.entries.find(x => x.id === q.dataset.quick); if (!e) return;
-      state.entries.push(Object.assign({}, e, { id: uid(), t: Date.now(), day: sel }));
-      save(); renderAll(); toast('Added to ' + (sel === dayKey() ? 'today' : shortDate(sel))); return;
-    }
+    const br = ev.target.closest('[data-bar]'); if (br) { sel = br.dataset.bar; renderFood(); window.scrollTo(0, 0); return; }
+    const lb = ev.target.closest('[data-log]'); if (lb) { openLog(lb.dataset.log); return; }
+    const mn = ev.target.closest('[data-menu]'); if (mn) { openMenu(mn.dataset.menu); return; }
     const f = ev.target.closest('[data-food]'); if (f) openFood(f.dataset.food);
   });
 
-  // ---- manual food sheet (add + edit)
-  let editingFood = null;
-  function openFood(id) {
-    const e = id ? state.entries.find(x => x.id === id) : null;
-    editingFood = e ? e.id : null;
-    $('manualTitle').textContent = e ? 'Edit food' : 'Add food';
-    $('mName').value = e ? e.name : ''; $('mCal').value = e ? r0(e.calories) : ''; $('mPro').value = e ? fmt(e.protein) : '';
-    $('mCarb').value = e ? fmt(e.carbs) : ''; $('mFat').value = e ? fmt(e.fat) : '';
-    $('manualExtra').innerHTML = e ? '<button class="btn danger" id="delFood">Delete this food</button>' : '';
+  // ---- action sheet (small menus)
+  let actMeal = null;
+  function openAct(title, html) { $('actTitle').textContent = title; $('actBody').innerHTML = html; open('actSheet'); }
+
+  function openMenu(meal) {
+    actMeal = meal;
+    const label = mealLabel(meal), list = entriesByMeal(state.entries, sel)[meal], prev = lastDayWithMeal(state.entries, meal, sel, 30);
+    openAct(label, `<div class="group">
+      ${list.length ? '<button class="cr" data-act="save"><span class="grow link">Save as meal…</span></button>' : ''}
+      ${prev ? `<button class="cr" data-act="copy"><span class="grow link">Copy from ${esc(longDate(prev))}</span></button>` : `<div class="cr"><span class="s">No earlier ${label.toLowerCase()} to copy from.</span></div>`}
+      ${list.length ? `<button class="cr" data-act="clear"><span class="grow" style="color:var(--red)">Clear ${label.toLowerCase()}</span></button>` : ''}</div>`);
+  }
+
+  $('actBody').addEventListener('click', ev => {
+    const a = ev.target.closest('[data-act]');
+    if (a) {
+      const what = a.dataset.act, label = mealLabel(actMeal);
+      if (what === 'copy') {
+        const prev = lastDayWithMeal(state.entries, actMeal, sel, 30); if (!prev) return;
+        state.entries.filter(e => e.day === prev && e.meal === actMeal).sort((x, y) => (x.t || 0) - (y.t || 0)).forEach(e => addEntry(e, 1, actMeal, sel));
+        save(); close('actSheet'); renderAll(); toast('Copied to ' + dayWord(sel));
+      } else if (what === 'clear') {
+        armConfirm(a.firstElementChild, 'Tap again to clear', () => { state.entries = state.entries.filter(e => !(e.day === sel && e.meal === actMeal)); save(); close('actSheet'); renderAll(); });
+      } else if (what === 'save') {
+        $('actBody').innerHTML = `<div class="group"><label class="cr"><span>Name</span><input type="text" id="smName" placeholder="e.g. Usual ${esc(label.toLowerCase())}" autocomplete="off" autocapitalize="words"></label></div>
+          <button class="btn" id="smSave" style="margin-top:14px">Save meal</button><p class="note">Saved meals show up under Log → Meals so you can add all of it in one tap.</p>`;
+        $('smName').focus();
+      } else if (what === 'addmeal') {
+        const m = state.meals.find(x => x.id === a.dataset.mid); if (!m) return;
+        addSaved(m); close('actSheet');
+      } else if (what === 'delmeal') {
+        armConfirm(a.firstElementChild, 'Tap again to delete', () => { state.meals = state.meals.filter(x => x.id !== a.dataset.mid); save(); close('actSheet'); renderAll(); toast('Meal deleted'); });
+      }
+      return;
+    }
+    if (ev.target.closest('#smSave')) {
+      const list = entriesByMeal(state.entries, sel)[actMeal]; if (!list.length) return;
+      const name = $('smName').value.trim() || mealLabel(actMeal);
+      state.meals.push({ id: uid(), name, foods: list.map(e => ({ name: e.name, calories: e.calories, protein: e.protein, carbs: e.carbs, fat: e.fat, score: e.score || null })) });
+      save(); close('actSheet'); renderAll(); toast('Saved “' + name + '”');
+    }
+  });
+
+  function addSaved(m) {
+    const meal = isOpen('logSheet') ? lg.meal : mealForHour(new Date().getHours());
+    m.foods.forEach(f => addEntry(f, 1, meal, sel));
+    save(); renderAll(); toast(`Added ${m.name} to ${mealLabel(meal).toLowerCase()}`);
+  }
+
+  // ---- log sheet: Recent / My foods / Meals
+  const lg = { meal:'breakfast', seg:'recent' };
+  function openLog(meal) {
+    lg.meal = meal; $('logSearch').value = '';
+    $('logTitle').textContent = mealLabel(meal);
+    $('logDay').textContent = 'Adding to ' + (sel === dayKey() ? 'today' : longDate(sel));
+    renderLogList(); open('logSheet');
+  }
+  const resolveFood = ref => {
+    const id = ref.slice(2), f = ref[0] === 'f' ? state.myFoods.find(x => x.id === id) : state.entries.find(x => x.id === id);
+    return f ? { name: f.name, calories: f.calories, protein: f.protein, carbs: f.carbs, fat: f.fat, score: f.score || null } : null;
+  };
+  function renderLogList() {
+    const raw = $('logSearch').value.trim(), q = keyOf(raw);
+    document.querySelectorAll('#logSeg button').forEach(b => b.classList.toggle('on', b.dataset.ls === lg.seg));
+    const row = (f, ref) => `<div class="cr"><button class="grow" data-pick="${ref}" style="text-align:left"><div class="t">${esc(f.name)}</div><div class="s">${r0(f.calories)} kcal · ${macroLine(f)}</div></button><button class="addb" data-quick="${ref}" aria-label="Add one serving">+</button></div>`;
+    let html = '', empty = '';
+    if (lg.seg === 'recent') {
+      const seen = new Set(), rows = [];
+      state.entries.slice().sort((a, b) => (b.t || 0) - (a.t || 0)).forEach(e => { const k = keyOf(e.name); if (k && !seen.has(k)) { seen.add(k); rows.push(e); } });
+      const list = rows.filter(e => !q || keyOf(e.name).includes(q)).slice(0, 40);
+      html = list.map(e => row(e, 'e:' + e.id)).join('');
+      empty = 'Foods you log show up here so you can re-add them in one tap.';
+    } else if (lg.seg === 'my') {
+      const list = state.myFoods.filter(f => !q || keyOf(f.name).includes(q));
+      html = list.map(f => row(f, 'f:' + f.id)).join('');
+      empty = 'No saved foods yet. Tap Create food, or switch on “Save to My foods” when you add one.';
+    } else {
+      const list = state.meals.filter(m => !q || keyOf(m.name).includes(q));
+      html = list.map(m => `<div class="cr"><button class="grow" data-pickmeal="${m.id}" style="text-align:left"><div class="t">${esc(m.name)}</div><div class="s">${m.foods.length} food${m.foods.length === 1 ? '' : 's'} · ${commas(m.foods.reduce((s, f) => s + (f.calories || 0), 0))} kcal</div></button><button class="addb" data-addmeal="${m.id}" aria-label="Add whole meal">+</button></div>`).join('');
+      empty = 'No saved meals yet. On the Food tab, tap ••• on a meal and choose Save as meal.';
+    }
+    if (!html && !raw) html = `<div class="cr"><span class="s">${empty}</span></div>`;
+    if (raw && lg.seg !== 'meals') html += `<button class="cr" data-newq="1"><span class="grow link">Create “${esc(raw)}”</span></button>`;
+    $('logList').innerHTML = html ? `<div class="group">${html}</div>` : '<div class="group"><div class="cr"><span class="s">No matches.</span></div></div>';
+  }
+  $('logSearch').addEventListener('input', renderLogList);
+  $('logSheet').addEventListener('click', ev => {
+    const ls = ev.target.closest('[data-ls]'); if (ls) { lg.seg = ls.dataset.ls; renderLogList(); return; }
+    const q = ev.target.closest('[data-quick]');
+    if (q) { const f = resolveFood(q.dataset.quick); if (!f) return; addEntry(f, 1, lg.meal, sel); save(); renderAll(); toast(`Added ${f.name}`); return; }
+    const p = ev.target.closest('[data-pick]'); if (p) { openServ(p.dataset.pick); return; }
+    const am = ev.target.closest('[data-addmeal]'); if (am) { const m = state.meals.find(x => x.id === am.dataset.addmeal); if (m) addSaved(m); return; }
+    const pm = ev.target.closest('[data-pickmeal]');
+    if (pm) {
+      const m = state.meals.find(x => x.id === pm.dataset.pickmeal); if (!m) return;
+      openAct(m.name, `<div class="group">${m.foods.map(f => `<div class="cr"><div class="grow"><div class="t">${esc(f.name)}</div><div class="s">${macroLine(f)}</div></div><span class="sub">${r0(f.calories)}</span></div>`).join('')}</div>
+        <button class="btn" data-act="addmeal" data-mid="${m.id}" style="margin-top:14px"><span>Add to ${esc(mealLabel(lg.meal).toLowerCase())}</span></button>
+        <button class="btn danger" data-act="delmeal" data-mid="${m.id}"><span>Delete this meal</span></button>`);
+      return;
+    }
+    if (ev.target.closest('[data-newq]')) { showManual('myfood', null, 'Create food', { name: $('logSearch').value.trim() }); return; }
+    if (ev.target.closest('#lgScan')) { scanMeal = lg.meal; open('scanSheet'); showScanner(); return; }
+    if (ev.target.closest('#lgQuick')) { showManual('entry', null, 'Quick add', { meal: lg.meal }); return; }
+    if (ev.target.closest('#lgNew')) showManual('myfood', null, 'Create food');
+  });
+
+  // ---- serving sheet
+  let sv = null;
+  function openServ(ref) {
+    const f = resolveFood(ref); if (!f) return;
+    sv = { f, ref, servings: 1, meal: lg.meal }; drawServ(); open('servSheet');
+  }
+  function drawServ() {
+    const f = sv.f, k = sv.servings;
+    $('servBody').innerHTML = `
+      <div class="card"><h2>${esc(f.name)}</h2><div class="sub">Macros shown for 1 serving as saved</div></div>
+      <div class="sh">Servings</div>
+      <div class="group"><div class="cr"><span class="grow">${fmt(k)} serving${k === 1 ? '' : 's'}</span>
+        <button class="link" id="svMinus" style="font-size:28px;padding:0 14px" aria-label="Less">−</button><button class="link" id="svPlus" style="font-size:28px;padding:0 14px" aria-label="More">+</button></div></div>
+      <div class="sh">Meal</div>${mealSeg(sv.meal)}
+      <div class="sh">Totals</div>
+      <div class="group">
+        <div class="cr"><span class="grow">Calories</span><span class="sub">${r0(f.calories * k)} kcal</span></div>
+        <div class="cr"><span class="grow">Protein</span><span class="sub">${r0(f.protein * k)} g</span></div>
+        <div class="cr"><span class="grow">Carbs</span><span class="sub">${r0(f.carbs * k)} g</span></div>
+        <div class="cr"><span class="grow">Fat</span><span class="sub">${r0(f.fat * k)} g</span></div></div>
+      <button class="btn" id="svAdd" style="margin-top:14px">Add to ${esc(mealLabel(sv.meal).toLowerCase())}</button>
+      ${sv.ref[0] === 'f' ? '<button class="btn sec" id="svEdit" style="margin-top:10px">Edit this food</button>' : ''}`;
+  }
+  $('servBody').addEventListener('click', ev => {
+    if (!sv) return;
+    if (ev.target.closest('#svMinus')) { sv.servings = Math.max(0.5, sv.servings - 0.5); drawServ(); return; }
+    if (ev.target.closest('#svPlus')) { sv.servings = Math.min(20, sv.servings + 0.5); drawServ(); return; }
+    const mp = ev.target.closest('[data-mp]'); if (mp) { sv.meal = mp.dataset.mp; drawServ(); return; }
+    if (ev.target.closest('#svAdd')) { addEntry(sv.f, sv.servings, sv.meal, sel); save(); close('servSheet'); renderAll(); toast(`Added to ${mealLabel(sv.meal).toLowerCase()}`); return; }
+    if (ev.target.closest('#svEdit')) { const id = sv.ref.slice(2), f = state.myFoods.find(x => x.id === id); close('servSheet'); if (f) showManual('myfood', f, 'Edit food'); }
+  });
+
+  // ---- manual food sheet: log an entry, or create/edit a My food
+  let mf = { mode:'entry', id:null, meal:'snacks' };
+  function showManual(mode, rec, title, preset) {
+    rec = rec || {}; preset = preset || {};
+    mf = { mode, id: rec.id || null, meal: rec.meal || preset.meal || mealForHour(new Date().getHours()) };
+    $('manualTitle').textContent = title;
+    $('mName').value = rec.name || preset.name || '';
+    $('mName').placeholder = mode === 'entry' ? 'Name (optional)' : 'Food name';
+    $('mCal').value = rec.calories != null ? r0(rec.calories) : ''; $('mPro').value = rec.protein != null ? fmt(rec.protein) : '';
+    $('mCarb').value = rec.carbs != null ? fmt(rec.carbs) : ''; $('mFat').value = rec.fat != null ? fmt(rec.fat) : '';
+    let h = '';
+    if (mode === 'entry') {
+      h += `<div class="sh">Meal</div>${mealSeg(mf.meal)}`;
+      if (!mf.id) h += `<div class="group" style="margin-top:12px"><label class="cr"><span class="grow">Save to My foods</span><input type="checkbox" id="mSave"></label></div>`;
+    }
+    if (mf.id) h += `<button class="btn danger" id="delFood">${mode === 'entry' ? 'Delete this food' : 'Delete from My foods'}</button>`;
+    $('manualExtra').innerHTML = h;
     open('manualSheet');
   }
-  $('manualBtn').addEventListener('click', () => openFood(null));
+  const openFood = id => { const e = state.entries.find(x => x.id === id); if (e) showManual('entry', e, 'Edit food'); };
   $('manualExtra').addEventListener('click', ev => {
+    const mp = ev.target.closest('[data-mp]');
+    if (mp) { mf.meal = mp.dataset.mp; document.querySelectorAll('#manualExtra [data-mp]').forEach(b => b.classList.toggle('on', b === mp)); return; }
     const d = ev.target.closest('#delFood'); if (!d) return;
-    armConfirm(d, 'Tap again to delete', () => { state.entries = state.entries.filter(x => x.id !== editingFood); save(); close('manualSheet'); renderAll(); });
+    armConfirm(d, 'Tap again to delete', () => {
+      if (mf.mode === 'entry') state.entries = state.entries.filter(x => x.id !== mf.id); else state.myFoods = state.myFoods.filter(x => x.id !== mf.id);
+      save(); close('manualSheet'); renderAll();
+    });
   });
   $('saveManual').addEventListener('click', () => {
     const vals = { calories:num($('mCal').value), protein:num($('mPro').value), carbs:num($('mCarb').value), fat:num($('mFat').value) };
     if (!vals.calories && !vals.protein && !vals.carbs && !vals.fat) { toast('Enter at least one value'); return; }
-    const name = $('mName').value.trim() || 'Food';
-    const ex0 = editingFood ? state.entries.find(x => x.id === editingFood) : null;
-    if (ex0) Object.assign(ex0, vals, { name });
-    else state.entries.push(Object.assign({ id: uid(), t: Date.now(), day: sel, name, score: null }, vals));
-    save(); close('manualSheet'); renderAll();
+    const typed = $('mName').value.trim();
+    if (mf.mode === 'myfood') {
+      if (!typed) { toast('Give the food a name'); return; }
+      const ex0 = mf.id ? state.myFoods.find(x => x.id === mf.id) : null;
+      if (ex0) Object.assign(ex0, vals, { name: typed }); else state.myFoods.push(Object.assign({ id: uid(), name: typed }, vals));
+      save(); close('manualSheet'); lg.seg = 'my'; $('logSearch').value = ''; renderAll(); if (isOpen('logSheet')) renderLogList();
+      toast('Saved to My foods'); return;
+    }
+    const name = typed || 'Quick add';
+    const ex0 = mf.id ? state.entries.find(x => x.id === mf.id) : null;
+    if (ex0) Object.assign(ex0, vals, { name, meal: mf.meal });
+    else state.entries.push(Object.assign({ id: uid(), t: Date.now(), day: sel, meal: mf.meal, name, score: null }, vals));
+    const sv0 = $('mSave');
+    if (sv0 && sv0.checked && typed) {
+      const k = keyOf(typed), ex1 = state.myFoods.find(x => keyOf(x.name) === k);
+      if (ex1) Object.assign(ex1, vals); else state.myFoods.push(Object.assign({ id: uid(), name: typed }, vals));
+    }
+    save(); close('manualSheet'); renderAll(); toast(ex0 ? 'Saved' : `Added to ${mealLabel(mf.meal).toLowerCase()}`);
   });
 
   // =====================================================================
-  // Lift sheet (plan + log)
+  // Workout sheet: several exercises, each with its own plan and sets
   // =====================================================================
-  let draft = null, editingId = null;
+  let wk = null, accList = [];
+  const blankEx = name => ({ id:null, name:name || '', plan:{ sets:'', reps:'', weight:'' }, inc:'', sets:[] });
+  const nb = (root, s) => { const el = root.querySelector(s); return !el || el.value === '' ? '' : num(el.value); };
 
   const setRow = (s, i) => `<div class="cr setrow"><span class="no">Set ${i + 1}</span>
     <input type="number" inputmode="decimal" class="sw" placeholder="lb" value="${s.w ?? ''}" aria-label="Weight, set ${i + 1}"> <span>×</span>
     <input type="number" inputmode="numeric" class="sr" placeholder="reps" value="${s.r ?? ''}" aria-label="Reps, set ${i + 1}">
     <button class="x" data-rmset="${i}" aria-label="Remove set">×</button></div>`;
 
-  function openItem(id, day, name) {
-    const it = id ? state.items.find(x => x.id === id) : null;
-    editingId = it ? it.id : null;
-    const d = it ? clone(it) : { day: day || sel, name: name || '', type: 'lift', plan: { sets:'', reps:'', weight:'' }, log: null };
-    d.plan = d.plan || {};
-    d.log = d.log && d.log.sets ? d.log : { sets: [] };
-    $('itemTitle').textContent = it ? 'Edit lift' : 'Add lift';
-    drawItem(d);
-    open('itemSheet');
-    if (!it && d.name) autofill();
+  function exCard(e, i) {
+    const p = e.plan;
+    return `<div class="group exc" data-ei="${i}">
+      <div class="cr"><input class="en" list="exNames" value="${esc(e.name)}" placeholder="Exercise name" autocomplete="off" autocapitalize="words" aria-label="Exercise name">
+        <button class="xr" data-rmex="${i}" aria-label="Remove exercise">✕</button></div>
+      <div class="sg"></div>
+      <div class="cr setrow plan"><span class="no">Plan</span>
+        <input type="number" inputmode="numeric" class="ps" placeholder="sets" value="${p.sets ?? ''}" aria-label="Planned sets"><span>×</span>
+        <input type="number" inputmode="numeric" class="pr" placeholder="reps" value="${p.reps ?? ''}" aria-label="Planned reps"><span>@</span>
+        <input type="number" inputmode="decimal" class="pw" placeholder="lb" value="${p.weight ?? ''}" aria-label="Planned weight"></div>
+      <label class="cr"><span class="grow s">Add when reps are hit (lb)</span><input type="number" inputmode="decimal" class="pi" value="${e.inc ?? ''}" style="max-width:80px" aria-label="Jump"></label>
+      ${e.sets.map(setRow).join('')}
+      <div class="cr"><button class="link grow" style="text-align:left;font-size:16px" data-addset="${i}">+ Add set</button><button class="link" style="font-size:16px" data-fill="${i}">Fill from plan</button></div>
+    </div>`;
   }
 
-  function drawItem(d) {
-    draft = d;
-    const p = d.plan, sets = d.log.sets;
+  function drawWorkout() {
     $('itemBody').innerHTML = `
-      <div class="sh" style="margin-top:6px">Exercise</div>
+      <div class="sh" style="margin-top:6px">Workout</div>
       <div class="group">
-        <label class="cr"><span>Date</span><input type="date" id="iDay" value="${esc(d.day)}"></label>
-        <label class="cr"><span>Lift</span><input type="text" id="iName" list="exNames" value="${esc(d.name)}" placeholder="Bench Press" autocomplete="off" autocapitalize="words"></label>
-      </div>
-      <div id="iSuggest"></div>
-      <div class="sh">Plan for this day</div>
-      <div class="group">
-        <label class="cr"><span class="grow">Sets</span><input type="number" inputmode="numeric" id="pSets" value="${p.sets ?? ''}" placeholder="3"></label>
-        <label class="cr"><span class="grow">Reps</span><input type="number" inputmode="numeric" id="pReps" value="${p.reps ?? ''}" placeholder="8"></label>
-        <label class="cr"><span class="grow">Weight (lb)</span><input type="number" inputmode="decimal" id="pWeight" value="${p.weight ?? ''}" placeholder="0"></label>
-        <label class="cr"><span class="grow">Add when reps are hit (lb)</span><input type="number" inputmode="decimal" id="pInc" value="${incFor(d.name)}"></label>
+        <label class="cr"><span>Date</span><input type="date" id="iDay" value="${esc(wk.day)}"></label>
+        <label class="cr"><span>Name</span><input type="text" id="iSess" list="sessNames" value="${esc(wk.name)}" placeholder="Arms, Push, Legs… (optional)" autocomplete="off" autocapitalize="words"></label>
       </div>
       <div class="sh">What I did</div>
-      <div class="group" id="setRows">${sets.length ? sets.map(setRow).join('') : '<div class="cr"><span class="s">No sets logged yet.</span></div>'}</div>
-      <div class="two"><button class="btn sec small" id="addSet">+ Add set</button><button class="btn sec small" id="fillSets">Fill from plan</button></div>
-      ${editingId ? '<button class="btn danger" id="delItem">Delete this lift</button>' : ''}`;
-    updateSuggest();
+      ${wk.exs.map(exCard).join('')}
+      <button class="btn sec" data-addex>+ Add exercise</button>
+      <div id="accBox"></div>
+      ${wk.isNew ? '' : '<button class="btn danger" id="delItem">Delete this workout</button>'}`;
+    document.querySelectorAll('#itemBody .exc').forEach(updateSugg);
+    updateAcc();
   }
 
-  function collectItem() {
-    const d = draft; if (!d || !$('iName')) return;
-    d.day = $('iDay').value || d.day;
-    d.name = $('iName').value;
-    d.plan = { sets: numOrBlank('pSets'), reps: numOrBlank('pReps'), weight: numOrBlank('pWeight') };
-    d.inc = numOrBlank('pInc');
-    const ws = [...document.querySelectorAll('#setRows .sw')], rs = [...document.querySelectorAll('#setRows .sr')];
-    d.log = { sets: ws.map((w, i) => ({ w: w.value === '' ? '' : num(w.value), r: rs[i].value === '' ? '' : num(rs[i].value) })) };
+  function collectWorkout() {
+    if (!wk || !$('iDay')) return;
+    wk.day = $('iDay').value || wk.day; wk.name = $('iSess').value.trim();
+    document.querySelectorAll('#itemBody .exc').forEach(card => {
+      const e = wk.exs[Number(card.dataset.ei)]; if (!e) return;
+      e.name = card.querySelector('.en').value;
+      e.plan = { sets: nb(card, '.ps'), reps: nb(card, '.pr'), weight: nb(card, '.pw') };
+      e.inc = nb(card, '.pi');
+      const ws = [...card.querySelectorAll('.sw')], rs = [...card.querySelectorAll('.sr')];
+      e.sets = ws.map((w, i) => ({ w: w.value === '' ? '' : num(w.value), r: rs[i].value === '' ? '' : num(rs[i].value) }));
+    });
   }
 
-  function currentSuggestion() {
-    const name = ($('iName') ? $('iName').value : '').trim(); if (!name) return null;
-    const day = $('iDay') && $('iDay').value ? $('iDay').value : draft.day;
-    return Object.assign({ name }, suggestFor(name, day, editingId, $('pReps') ? $('pReps').value : 0));
+  function updateSugg(card) {
+    const box = card.querySelector('.sg'), name = card.querySelector('.en').value.trim();
+    box.className = 'sg'; box.innerHTML = '';
+    if (!name) return;
+    const e = wk.exs[Number(card.dataset.ei)];
+    const r = suggestFor(name, $('iDay').value || wk.day, e && e.id, card.querySelector('.pr').value);
+    if (!r.sug) return;
+    box.className = 'sg cr';
+    box.innerHTML = `<div class="grow"><div class="s">Next lift</div><div style="color:var(--gold);font-size:20px;font-weight:800">${fmt(r.sug.weight)} lb</div><div class="s">${esc(r.sug.reason)}</div></div>
+      <button class="link" data-usesug="${r.sug.weight}" style="font-weight:700">Use</button>`;
   }
 
-  function updateSuggest() {
-    const box = $('iSuggest'); if (!box) return;
-    box.innerHTML = '';
-    const r = currentSuggestion(); if (!r || !r.sug) return;
-    const last = r.hist[r.hist.length - 1];
-    box.innerHTML = `<div class="card sugg" style="margin-top:14px">
-      <div class="kicker">Next lift</div>
-      <div class="big">${fmt(r.sug.weight)} <small>lb</small></div>
-      <div class="sub">${esc(r.sug.reason)}</div>
-      <div class="sub" style="margin-top:4px">Last time (${esc(shortDate(last.day))}): ${esc(setsText(last.log.sets))}</div>
-      <button class="link" id="useSug" style="margin-top:10px;font-weight:700">Use as plan weight</button></div>`;
+  function updateAcc() {
+    const box = $('accBox'); if (!box) return;
+    const names = [...document.querySelectorAll('#itemBody .en')].map(i => i.value.trim()).filter(Boolean);
+    accList = accessoriesFor(names, 8);
+    if (!accList.length) { box.innerHTML = ''; return; }
+    const forNames = [...new Set(accList.map(a => MAJOR_LABEL[a.for]))].join(' & ');
+    box.innerHTML = `<div class="sh">Suggested accessories</div><div class="group">${accList.map((a, i) =>
+      `<button class="cr" data-acc="${i}"><div class="grow"><div class="t">${esc(a.name)}</div><div class="s">${a.sets} × ${a.reps} · ${esc(a.note)}</div></div><span class="link" style="font-size:24px">+</span></button>`).join('')}</div>
+      <p class="note">Based on your ${esc(forNames.toLowerCase())}. Tap one to add it to this workout, then log your sets.</p>`;
   }
 
-  // when you pick a lift you've done before, fill in the plan from last time
-  function autofill() {
-    const r = currentSuggestion(); if (!r || !$('pSets')) return;
+  // picking a lift you've done before fills in the plan from last time
+  function autofillEx(card) {
+    const name = card.querySelector('.en').value.trim(); if (!name) return;
+    const e = wk.exs[Number(card.dataset.ei)];
+    const r = suggestFor(name, $('iDay').value || wk.day, e && e.id, card.querySelector('.pr').value);
     const last = r.hist[r.hist.length - 1];
     if (last) {
       const lp = last.plan || {};
-      if ($('pSets').value === '') $('pSets').value = lp.sets || workingSets(last.log.sets).length || '';
-      if ($('pReps').value === '') $('pReps').value = lp.reps || Math.max(...workingSets(last.log.sets).map(s => s.r)) || '';
+      if (card.querySelector('.ps').value === '') card.querySelector('.ps').value = lp.sets || workingSets(last.log.sets).length || '';
+      if (card.querySelector('.pr').value === '') card.querySelector('.pr').value = lp.reps || Math.max(...workingSets(last.log.sets).map(s => s.r)) || '';
     }
-    if (r.sug && $('pWeight').value === '') $('pWeight').value = r.sug.weight;
-    $('pInc').value = incFor(r.name);
-    updateSuggest();
+    if (r.sug && card.querySelector('.pw').value === '') card.querySelector('.pw').value = r.sug.weight;
+    card.querySelector('.pi').value = incFor(name);
+    updateSugg(card);
   }
 
-  $('itemBody').addEventListener('input', ev => { if (['iName', 'pReps', 'iDay'].includes(ev.target.id)) updateSuggest(); });
-  $('itemBody').addEventListener('change', ev => { if (ev.target.id === 'iName') autofill(); if (ev.target.id === 'iDay') updateSuggest(); });
+  function openWorkout(sid, day, sessName, names) {
+    const items = sid ? liftItems().filter(i => (i.sid || i.id) === sid).sort((a, b) => (a.t || 0) - (b.t || 0)) : [];
+    if (sid && !items.length) return;
+    wk = items.length
+      ? { sid, isNew:false, day:items[0].day, name:(items.find(i => i.session) || {}).session || '',
+          exs: items.map(i => ({ id:i.id, name:i.name, plan:Object.assign({ sets:'', reps:'', weight:'' }, i.plan || {}), inc:incFor(i.name), sets:i.log && i.log.sets ? clone(i.log.sets) : [] })) }
+      : { sid:uid(), isNew:true, day:day || sel, name:sessName || '', exs:(names && names.length ? names : ['']).map(blankEx) };
+    $('itemTitle').textContent = wk.isNew ? 'New workout' : 'Edit workout';
+    drawWorkout(); open('itemSheet');
+    if (wk.isNew) document.querySelectorAll('#itemBody .exc').forEach(autofillEx);
+    updateAcc();
+  }
+
+  $('itemBody').addEventListener('input', ev => {
+    const card = ev.target.closest('.exc');
+    if (card && (ev.target.classList.contains('en') || ev.target.classList.contains('pr'))) updateSugg(card);
+    if (ev.target.classList.contains('en')) updateAcc();
+    if (ev.target.id === 'iDay') document.querySelectorAll('#itemBody .exc').forEach(updateSugg);
+  });
+  $('itemBody').addEventListener('change', ev => {
+    const card = ev.target.closest('.exc');
+    if (card && ev.target.classList.contains('en')) { autofillEx(card); updateAcc(); }
+  });
   $('itemBody').addEventListener('click', ev => {
-    if (ev.target.closest('#useSug')) { const r = currentSuggestion(); if (r && r.sug) $('pWeight').value = r.sug.weight; return; }
-    const rm = ev.target.closest('[data-rmset]');
-    if (rm) { collectItem(); draft.log.sets.splice(Number(rm.dataset.rmset), 1); drawItem(draft); return; }
-    if (ev.target.closest('#addSet')) {
-      collectItem();
-      const prev = draft.log.sets[draft.log.sets.length - 1];
-      draft.log.sets.push(prev ? { w: prev.w, r: prev.r } : { w: draft.plan.weight || '', r: draft.plan.reps || '' });
-      drawItem(draft); return;
+    const t = ev.target, card = t.closest('.exc'), idx = card ? Number(card.dataset.ei) : -1;
+    const us = t.closest('[data-usesug]');
+    if (us && card) { card.querySelector('.pw').value = us.dataset.usesug; return; }
+    if (t.closest('[data-rmex]')) {
+      collectWorkout(); wk.exs.splice(Number(t.closest('[data-rmex]').dataset.rmex), 1); if (!wk.exs.length) wk.exs.push(blankEx()); drawWorkout(); return;
     }
-    if (ev.target.closest('#fillSets')) {
-      collectItem();
-      const n = Number(draft.plan.sets) || 0;
-      if (!n || !draft.plan.reps) { toast('Fill in sets and reps first'); return; }
-      draft.log.sets = Array.from({ length: n }, () => ({ w: draft.plan.weight || '', r: draft.plan.reps }));
-      drawItem(draft); return;
+    if (t.closest('[data-addex]')) {
+      collectWorkout(); wk.exs.push(blankEx()); drawWorkout();
+      const ens = document.querySelectorAll('#itemBody .en'); ens[ens.length - 1].focus(); return;
     }
-    const del = ev.target.closest('#delItem');
-    if (del) armConfirm(del, 'Tap again to delete', () => { state.items = state.items.filter(i => i.id !== editingId); save(); close('itemSheet'); renderAll(); });
+    const rm = t.closest('[data-rmset]');
+    if (rm && card) { collectWorkout(); wk.exs[idx].sets.splice(Number(rm.dataset.rmset), 1); drawWorkout(); return; }
+    if (t.closest('[data-addset]')) {
+      collectWorkout(); const e = wk.exs[idx], prev = e.sets[e.sets.length - 1];
+      e.sets.push(prev ? { w:prev.w, r:prev.r } : { w:e.plan.weight || '', r:e.plan.reps || '' }); drawWorkout(); return;
+    }
+    if (t.closest('[data-fill]')) {
+      collectWorkout(); const e = wk.exs[idx], n = Number(e.plan.sets) || 0;
+      if (!n || !e.plan.reps) { toast('Fill in sets and reps first'); return; }
+      e.sets = Array.from({ length:n }, () => ({ w:e.plan.weight || '', r:e.plan.reps })); drawWorkout(); return;
+    }
+    const ac = t.closest('[data-acc]');
+    if (ac) {
+      collectWorkout();
+      const a = accList[Number(ac.dataset.acc)]; if (!a) return;
+      const e = blankEx(a.name); e.plan.sets = a.sets; e.plan.reps = a.reps; e.inc = incFor(a.name);
+      const r = suggestFor(a.name, wk.day, null, a.reps); if (r.sug) e.plan.weight = r.sug.weight;
+      const blank = wk.exs.findIndex(x => !x.name.trim() && !workingSets(x.sets).length);
+      if (blank >= 0) wk.exs[blank] = e; else wk.exs.push(e);
+      drawWorkout(); toast(a.name + ' added'); return;
+    }
+    const del = t.closest('#delItem');
+    if (del) armConfirm(del, 'Tap again to delete', () => {
+      state.items = state.items.filter(i => !(isLift(i) && (i.sid || i.id) === wk.sid)); save(); close('itemSheet'); renderAll();
+    });
   });
 
   $('saveItem').addEventListener('click', () => {
-    collectItem();
-    const d = draft, name = (d.name || '').trim();
-    if (!name) { toast('Enter the lift name'); return; }
-    const sets = d.log.sets.filter(s => s.w > 0 && s.r > 0);
-    const existing = editingId ? state.items.find(i => i.id === editingId) : null;
-    const rec = { id: editingId || uid(), t: existing ? existing.t : Date.now(), day: d.day, name, type: 'lift', plan: d.plan, log: sets.length ? { sets } : null };
-    if (existing) state.items[state.items.indexOf(existing)] = rec; else state.items.push(rec);
-    const k = keyOf(name);
-    if (d.inc > 0 && d.inc !== (state.settings.increment || 5)) state.settings.increments[k] = d.inc; else delete state.settings.increments[k];
-    save(); close('itemSheet'); sel = d.day; renderAll();
-    toast(sets.length ? 'Logged ✓' : 'Planned');
+    collectWorkout();
+    const exs = wk.exs.filter(e => e.name.trim());
+    if (!exs.length) { toast('Name at least one exercise'); return; }
+    const sidOf = i => i.sid || i.id;
+    const oldById = new Map(state.items.filter(i => isLift(i) && sidOf(i) === wk.sid).map(i => [i.id, i]));
+    state.items = state.items.filter(i => !(isLift(i) && sidOf(i) === wk.sid));
+    const base = Date.now(); let logged = 0;
+    exs.forEach((e, idx) => {
+      const sets = e.sets.filter(s => s.w > 0 && s.r > 0); if (sets.length) logged++;
+      const prev = e.id ? oldById.get(e.id) : null;
+      state.items.push({ id: e.id || uid(), sid: wk.sid, session: wk.name, t: prev ? prev.t : base + idx, day: wk.day, name: e.name.trim(), type:'lift', plan: e.plan, log: sets.length ? { sets } : null });
+      const k = keyOf(e.name);
+      if (e.inc > 0 && e.inc !== (state.settings.increment || 5)) state.settings.increments[k] = e.inc; else delete state.settings.increments[k];
+    });
+    save(); close('itemSheet'); sel = wk.day; renderAll();
+    toast(logged ? `Logged ${logged} exercise${logged === 1 ? '' : 's'} ✓` : 'Planned');
   });
+
 
   // =====================================================================
   // Calendar sheet
@@ -847,10 +1223,38 @@
   });
 
   // =====================================================================
-  // SETTINGS: goals + data safety
+  // SETTINGS: major lifts, goals, data safety
   // =====================================================================
+  function renderMajors() {
+    $('majorList').innerHTML = state.major.map(m => `<div class="group" data-mid="${esc(m.id)}" style="margin-bottom:12px">
+      <label class="cr"><span>Lift</span><input class="mn" type="text" value="${esc(m.name)}" placeholder="Lift name" list="exNames" autocomplete="off" autocapitalize="words"></label>
+      <label class="cr"><span class="grow">Goal (lb)</span><input class="mg" type="number" inputmode="decimal" value="${m.goal === '' ? '' : m.goal}" placeholder="No goal yet"></label>
+      <label class="cr"><span class="grow">Goal is for (reps)</span><input class="mr" type="number" inputmode="numeric" value="${m.reps || 1}"></label>
+      <div class="cr"><div class="mline">${esc(majorLine(m))}</div></div>
+      <button class="cr" data-delmaj><span class="grow" style="color:var(--red)">Remove this lift</span></button></div>`).join('')
+      || '<div class="group"><div class="cr"><span class="s">No major lifts. Tap + Add major lift.</span></div></div>';
+  }
+  $('majorList').addEventListener('change', ev => {
+    const g = ev.target.closest('[data-mid]'); if (!g) return;
+    const m = state.major.find(x => x.id === g.dataset.mid); if (!m) return;
+    m.name = g.querySelector('.mn').value.trim();
+    const goal = num(g.querySelector('.mg').value); m.goal = goal > 0 ? goal : '';
+    const reps = Math.round(num(g.querySelector('.mr').value)); m.reps = reps > 0 ? reps : 1;
+    save(); g.querySelector('.mline').textContent = majorLine(m);
+  });
+  $('majorList').addEventListener('click', ev => {
+    const d = ev.target.closest('[data-delmaj]'); if (!d) return;
+    const id = d.closest('[data-mid]').dataset.mid;
+    armConfirm(d.firstElementChild, 'Tap again to remove', () => { state.major = state.major.filter(x => x.id !== id); save(); renderMajors(); });
+  });
+  $('addMajor').addEventListener('click', () => {
+    state.major.push({ id: uid(), name: '', goal: '', reps: 1 }); save(); renderMajors();
+    const ns = document.querySelectorAll('#majorList .mn'); ns[ns.length - 1].focus();
+  });
+
   function renderSettings() {
     const g = state.goals;
+    renderMajors();
     $('gCal').value = g.calories; $('gPro').value = g.protein; $('gCarb').value = g.carbs; $('gFat').value = g.fat;
     $('gInc').value = state.settings.increment || 5;
     const lb = state.lastBackup ? new Date(state.lastBackup).toLocaleDateString([], { month:'short', day:'numeric', year:'numeric' }) : 'Never';
@@ -858,6 +1262,7 @@
     $('dataGroup').innerHTML = `
       <div class="cr"><span class="grow">Lifts logged</span><span class="sub">${state.items.filter(i => i.log).length}</span></div>
       <div class="cr"><span class="grow">Foods logged</span><span class="sub">${state.entries.length}</span></div>
+      <div class="cr"><span class="grow">Weigh-ins</span><span class="sub">${state.weights.length}</span></div>
       <div class="cr"><span class="grow">Saved on this phone</span><span class="sub" style="color:${stored ? 'var(--green)' : 'var(--red)'}">${stored ? '✓ Yes' + (lsOK && idbOK ? ' (2 copies)' : '') : 'No, back up now'}</span></div>
       <div class="cr"><span class="grow">Protected from auto-clean</span><span class="sub">${persisted === true ? '✓ Yes' : persisted === false ? 'Not guaranteed' : 'Unknown'}</span></div>
       <div class="cr"><span class="grow">Last backup</span><span class="sub">${esc(lb)}</span></div>
@@ -873,6 +1278,43 @@
     save();
   };
   ['gCal', 'gPro', 'gCarb', 'gFat', 'gInc'].forEach(id => $(id).addEventListener('change', saveGoalsFromInputs));
+
+  // =====================================================================
+  // Body weight sheet
+  // =====================================================================
+  let wEdit = null;
+  function openWeight() { wEdit = null; drawWeight(); open('weightSheet'); }
+  function drawWeight() {
+    const sum = weightSummary(state.weights), e = wEdit ? state.weights.find(x => x.id === wEdit) : null;
+    const ent = state.weights.slice().sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : (b.t || 0) - (a.t || 0));
+    $('weightBody').innerHTML = `
+      ${sum ? `<div class="stats" style="grid-template-columns:repeat(3,1fr)">
+        <div class="stat"><div class="k">Start</div><div class="v">${fmt(sum.start)}</div><div class="d">${esc(shortDate(sum.startDay))}</div></div>
+        <div class="stat gold"><div class="k">Current</div><div class="v">${fmt(sum.current)}</div><div class="d">${esc(shortDate(sum.currentDay))}</div></div>
+        <div class="stat"><div class="k">Change</div><div class="v">${sum.change > 0 ? '+' : ''}${fmt(sum.change)}</div><div class="d">lb</div></div></div>` : ''}
+      <div class="sh">${e ? 'Edit weigh-in' : 'Log my weight'}</div>
+      <div class="group">
+        <label class="cr"><span>Date</span><input type="date" id="wDay" value="${e ? esc(e.day) : dayKey()}"></label>
+        <label class="cr"><span class="grow">Weight (lb)</span><input type="number" inputmode="decimal" id="wVal" value="${e ? e.w : (sum ? sum.current : '')}" placeholder="0"></label></div>
+      <button class="btn" id="wSave" style="margin-top:10px">${e ? 'Save changes' : 'Log weight'}</button>
+      ${e ? '<button class="btn sec" id="wCancel" style="margin-top:10px">Cancel edit</button><button class="btn danger" id="wDel">Delete this weigh-in</button>' : ''}
+      <div class="sh">History</div>
+      ${ent.length ? `<div class="group">${ent.map(w => `<button class="cr" data-w="${w.id}"><div class="grow"><div class="t">${esc(fullDate(w.day))}</div></div><span class="sub">${fmt(w.w)} lb</span><span class="chev">›</span></button>`).join('')}</div>`
+        : '<div class="group"><div class="cr"><span class="s">No weigh-ins yet.</span></div></div>'}`;
+  }
+  $('weightBody').addEventListener('click', ev => {
+    const w = ev.target.closest('[data-w]'); if (w) { wEdit = w.dataset.w; drawWeight(); window.scrollTo(0, 0); $('weightSheet').scrollTop = 0; return; }
+    if (ev.target.closest('#wCancel')) { wEdit = null; drawWeight(); return; }
+    const del = ev.target.closest('#wDel');
+    if (del) { armConfirm(del, 'Tap again to delete', () => { state.weights = state.weights.filter(x => x.id !== wEdit); wEdit = null; save(); drawWeight(); renderAll(); }); return; }
+    if (ev.target.closest('#wSave')) {
+      const val = num($('wVal').value), day = $('wDay').value || dayKey();
+      if (!(val > 0)) { toast('Enter your weight'); return; }
+      const e = wEdit ? state.weights.find(x => x.id === wEdit) : null;
+      if (e) Object.assign(e, { day, w: val }); else state.weights.push({ id: uid(), day, w: val, t: Date.now() });
+      wEdit = null; save(); drawWeight(); renderAll(); toast('Weight saved');
+    }
+  });
 
   async function exportBackup() {
     const json = JSON.stringify(state, null, 1), name = `ironlog-backup-${dayKey()}.json`;
@@ -890,16 +1332,21 @@
 
   async function importBackup(file) {
     try {
-      const incoming = normalize(JSON.parse(await file.text()));
-      if (!Array.isArray(incoming.items) || !Array.isArray(incoming.entries)) throw new Error('bad');
+      const rawIn = JSON.parse(await file.text()), incoming = normalize(rawIn);
+      if (!Array.isArray(rawIn.items) || !Array.isArray(rawIn.entries)) throw new Error('bad');
       // merge by id so nothing you already have is lost
       const mergeBy = (mine, theirs) => { const m = new Map(mine.map(x => [x.id, x])); theirs.forEach(x => m.set(x.id, x)); return [...m.values()]; };
       state.items = mergeBy(state.items, incoming.items);
       state.entries = mergeBy(state.entries, incoming.entries);
+      state.weights = mergeBy(state.weights, incoming.weights);
+      state.myFoods = mergeBy(state.myFoods, incoming.myFoods);
+      state.meals = mergeBy(state.meals, incoming.meals);
+      if (Array.isArray(rawIn.major)) state.major = incoming.major;
       state.goals = incoming.goals; state.settings = incoming.settings;
       save(); renderAll(); toast(`Restored ${incoming.items.length} lifts and ${incoming.entries.length} foods`);
     } catch (e) { toast("That file isn't an IronLog backup"); }
   }
+
 
   $('dataGroup').addEventListener('click', ev => {
     if (ev.target.closest('#exportBtn')) exportBackup();
@@ -913,9 +1360,9 @@
   // =====================================================================
   // Barcode scanner (food)
   // =====================================================================
-  let scanner = null, scanning = false;
+  let scanner = null, scanning = false, scanMeal = 'snacks';
   async function stopScanner() { if (scanner && scanning) { try { await scanner.stop(); } catch (e) {} } scanning = false; }
-  $('scanBtn').addEventListener('click', () => { open('scanSheet'); showScanner(); });
+  $('scanBtn').addEventListener('click', () => { scanMeal = mealForHour(new Date().getHours()); open('scanSheet'); showScanner(); });
   $('closeScan').addEventListener('click', async () => { await stopScanner(); close('scanSheet'); renderAll(); });
 
   function showScanner() {
@@ -961,7 +1408,7 @@
 
   function showResult(p) {
     const rating = ratingFor(p);
-    let mode = p.servingGrams ? 'serv' : 'gram', servings = 1, grams = 100;
+    let mode = p.servingGrams ? 'serv' : 'gram', servings = 1, grams = 100, meal = scanMeal;
     const factor = () => mode === 'serv' ? servings * p.servingGrams / 100 : grams / 100;
     const dayLabel = sel === dayKey() ? 'today' : shortDate(sel);
 
@@ -978,20 +1425,22 @@
           ${mode === 'serv'
             ? `<div class="cr"><span class="grow">${servings} × ${r0(p.servingGrams)} g serving</span><button class="link" id="minus" style="font-size:28px;padding:0 14px">−</button><button class="link" id="plus" style="font-size:28px;padding:0 14px">+</button></div>`
             : `<label class="cr"><span class="grow">Grams</span><input type="number" inputmode="decimal" id="gramsIn" value="${grams}"></label>`}</div>
+        <div class="sh">Meal</div>${mealSeg(meal)}
         <div class="sh">Macros for this amount</div>
         <div class="group">
           <div class="cr"><span class="grow">Calories</span><span class="sub">${r0(m.calories)} kcal</span></div>
           <div class="cr"><span class="grow">Protein</span><span class="sub">${r0(m.protein)} g</span></div>
           <div class="cr"><span class="grow">Carbs</span><span class="sub">${r0(m.carbs)} g</span></div>
           <div class="cr"><span class="grow">Fat</span><span class="sub">${r0(m.fat)} g</span></div></div>
-        <button class="btn" id="addScanned" style="margin-top:14px">Add to ${esc(dayLabel)}</button>
+        <button class="btn" id="addScanned" style="margin-top:14px">Add to ${esc(mealLabel(meal).toLowerCase())} · ${esc(dayLabel)}</button>
         <button class="btn sec" id="another" style="margin-top:10px">Scan another</button>`;
+      document.querySelectorAll('#scanBody [data-mp]').forEach(b => b.addEventListener('click', () => { meal = b.dataset.mp; draw(); }));
       document.querySelectorAll('#scanBody [data-m]').forEach(b => b.addEventListener('click', () => { mode = b.dataset.m; draw(); }));
       if ($('minus')) { $('minus').addEventListener('click', () => { servings = Math.max(0.5, servings - 0.5); draw(); }); $('plus').addEventListener('click', () => { servings = Math.min(20, servings + 0.5); draw(); }); }
       if ($('gramsIn')) $('gramsIn').addEventListener('change', e => { grams = num(e.target.value) || 100; draw(); });
       $('addScanned').addEventListener('click', () => {
-        state.entries.push({ id: uid(), t: Date.now(), day: sel, name: p.name, calories: m.calories, protein: m.protein, carbs: m.carbs, fat: m.fat, score: rating.score });
-        save(); close('scanSheet'); renderAll(); toast('Added to ' + dayLabel);
+        state.entries.push({ id: uid(), t: Date.now(), day: sel, meal, name: p.name, calories: m.calories, protein: m.protein, carbs: m.carbs, fat: m.fat, score: rating.score });
+        save(); close('scanSheet'); renderAll(); toast('Added to ' + mealLabel(meal).toLowerCase());
       });
       $('another').addEventListener('click', showScanner);
     }
@@ -1005,6 +1454,9 @@
     const names = new Set(COMMON);
     state.items.forEach(i => { if (isLift(i) && i.name) names.add(i.name); });
     $('exNames').innerHTML = [...names].sort().map(n => `<option value="${esc(n)}"></option>`).join('');
+    const sn = new Set(['Push', 'Pull', 'Legs', 'Upper', 'Lower', 'Full Body', 'Chest', 'Back', 'Shoulders', 'Arms', 'Chest & Triceps', 'Back & Biceps']);
+    state.items.forEach(i => { if (i.session) sn.add(i.session); });
+    $('sessNames').innerHTML = [...sn].sort().map(n => `<option value="${esc(n)}"></option>`).join('');
   }
 
   function showTab(name) {
@@ -1024,6 +1476,7 @@
     refreshNames();
     if (isOpen('calSheet')) renderCal();
     if (isOpen('exSheet')) renderExercise();
+    if (isOpen('logSheet')) renderLogList();
   }
 
   // =====================================================================
