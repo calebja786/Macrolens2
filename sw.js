@@ -1,6 +1,6 @@
 // Offline support. App files are fetched fresh whenever you're online (so updates
 // show up on the next open) and fall back to the saved copy when you're not.
-const CACHE = 'ironlog-v5';
+const CACHE = 'ironlog-v6';
 const SHELL = ['./', './index.html', './logic.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -24,8 +24,8 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // Never cache product lookups
-  if (url.hostname.endsWith('openfoodfacts.org')) return;
+  // Never cache product or food lookups
+  if (url.hostname.endsWith('openfoodfacts.org') || url.hostname.endsWith('nal.usda.gov')) return;
 
   if (url.origin === location.origin) {
     // Network first, saved copy as the offline fallback

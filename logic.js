@@ -412,11 +412,59 @@ function lastDayWithMeal(entries, meal, beforeDay, lookback) {
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// USDA FoodData Central (online food search): parsing
+// ---------------------------------------------------------------------------
+
+const FDC_NUTRIENTS = { calories: [['208', 1008], ['957', 2047], ['958', 2048]], protein: [['203', 1003]], carbs: [['205', 1005]], fat: [['204', 1004]] };
+function fdcValue(food, pairs) {
+  const list = food.foodNutrients || [];
+  for (const [num, id] of pairs) {
+    for (const n of list) {
+      const nn = String(n.nutrientNumber != null ? n.nutrientNumber : (n.nutrient && n.nutrient.number) || '');
+      const ni = n.nutrientId != null ? n.nutrientId : (n.nutrient && n.nutrient.id);
+      const unit = String(n.unitName || (n.nutrient && n.nutrient.unitName) || '').toUpperCase();
+      if (nn !== num && ni !== id) continue;
+      if (unit === 'KJ') continue;
+      const v = Number(n.value != null ? n.value : n.amount);
+      if (!isNaN(v)) return v;
+    }
+  }
+  return null;
+}
+
+// One search result -> macros per 100 g (or null if it has no usable data)
+function parseFDC(food) {
+  if (!food || !food.description) return null;
+  const r1 = x => Math.round(x * 10) / 10;
+  const p = fdcValue(food, FDC_NUTRIENTS.protein), c = fdcValue(food, FDC_NUTRIENTS.carbs), f = fdcValue(food, FDC_NUTRIENTS.fat);
+  let k = fdcValue(food, FDC_NUTRIENTS.calories);
+  if (k == null && (p != null || c != null || f != null)) k = 4 * (p || 0) + 4 * (c || 0) + 9 * (f || 0);
+  if (k == null) return null;
+  return { id: food.fdcId, name: String(food.description).trim(), calories: r1(k), protein: r1(p || 0), carbs: r1(c || 0), fat: r1(f || 0) };
+}
+
+// A food's detail record -> serving sizes you can pick from [{label, grams}]
+function parseFDCPortions(detail) {
+  const out = [], seen = new Set();
+  ((detail && detail.foodPortions) || []).forEach(p => {
+    const g = Number(p.gramWeight); if (!(g > 0)) return;
+    const unit = p.measureUnit && p.measureUnit.name && !/undetermined/i.test(p.measureUnit.name) ? p.measureUnit.name : '';
+    let label = p.portionDescription && !/quantity not specified/i.test(p.portionDescription)
+      ? p.portionDescription : [p.amount || 1, unit, p.modifier].filter(Boolean).join(' ');
+    label = String(label).trim(); if (!label) return;
+    label += ' (' + Math.round(g) + ' g)';
+    if (seen.has(label)) return; seen.add(label);
+    out.push({ label, grams: g });
+  });
+  return out;
+}
+
 if (typeof module !== 'undefined') module.exports = {
   ratingFor, parseOFF,
   daysBetween, addDays, weekOf, monthMatrix, fmtDay,
   e1rm, topSet, volumeOf, keyOf, historyFor, suggestNext, liftSeries,
   rangeStart, filterRange, liftSummary, dayTotals, foodDaily,
   groupSessions, majorLiftOf, majorHistory, MAJOR_LABEL, accessoriesFor, ACCESSORIES, DEFAULT_MAJOR, equivWeight, goalSeries, slopePerDay, majorProgress,
-  weightSeries, weightSummary, MEALS, mealForHour, entriesByMeal, mealKcal, lastDayWithMeal
+  parseFDC, parseFDCPortions, weightSeries, weightSummary, MEALS, mealForHour, entriesByMeal, mealKcal, lastDayWithMeal
 };

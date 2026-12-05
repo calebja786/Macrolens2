@@ -193,6 +193,8 @@
   .setrow.plan input { width:62px; }
   .sg .s { margin-top:0; }
   .mline { font-size:14px; color:var(--sub); white-space:normal; }
+  .cr select { background:transparent; border:0; outline:0; color:var(--text); font:inherit; font-size:16px; text-align:right; max-width:62%; -webkit-appearance:none; appearance:none; padding:4px 0; }
+  .cr #svIn { font-size:24px; font-weight:800; text-align:center; }
   #logSheet,#weightSheet { z-index:22; }
   #servSheet { z-index:30; }
   #actSheet { z-index:40; }
@@ -271,6 +273,13 @@
     <label class="cr"><span class="grow">Add when reps are hit (lb)</span><input type="number" inputmode="decimal" id="gInc"></label>
   </div>
   <p class="note">When you hit every planned rep on your top weight, the app suggests adding this much next time. You can set a different jump for any lift inside a workout.</p>
+  <div class="sh">Food search</div>
+  <div class="group"><label class="cr"><span>Key</span><input type="text" id="gKey" placeholder="Optional" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label></div>
+  <p class="note">Searching foods online uses the free USDA FoodData Central database. It works without a key but has a small daily limit. For no limit, get a free key at fdc.nal.usda.gov/api-key-signup and paste it here.</p>
+  <div class="sh">Share</div>
+  <div class="group"><button class="cr" id="shareBtn"><span class="grow link">Share IronLog with a friend…</span></button>
+    <button class="cr" id="copyBtn"><span class="grow link">Copy link</span></button></div>
+  <p class="note" id="shareNote"></p>
   <div class="sh">Your data</div>
   <div class="group" id="dataGroup"></div>
   <p class="note" id="dataNote"></p>
@@ -550,8 +559,13 @@
       </div>`;
 
     const n = state.items.length + state.entries.length + state.weights.length;
-    $('nudge').innerHTML = (n >= 8 && Date.now() - (state.lastBackup || 0) > 14 * 864e5)
+    let hintOff = false; try { hintOff = !!localStorage.getItem('ironlog-hint-off'); } catch (e) {}
+    const standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+    const hint = (!standalone && !hintOff && /iPhone|iPad|iPod/.test(navigator.userAgent))
+      ? `<div class="card nudge"><b>Install IronLog</b><div class="s">Tap the Share button in Safari, then Add to Home Screen, and open it from there. Your log is saved only in the Home Screen app.</div><button class="link" id="hintOff" style="margin-top:8px;font-weight:700">Got it</button></div>` : '';
+    const backupNudge = (n >= 8 && Date.now() - (state.lastBackup || 0) > 14 * 864e5)
       ? `<button class="card tapcard nudge" id="nudgeBtn"><b>Back up your data</b><div class="s">Save a copy to Files so you never lose your log. Tap to do it →</div></button>` : '';
+    $('nudge').innerHTML = hint + backupNudge;
   }
 
   function renderProgress() {
@@ -616,6 +630,7 @@
   $('addLift').addEventListener('click', () => openWorkout(null, sel));
   document.addEventListener('click', ev => {
     if (ev.target.closest('#nudgeBtn')) showTab('settings');
+    if (ev.target.closest('#hintOff')) { try { localStorage.setItem('ironlog-hint-off', '1'); } catch (e) {} renderToday(); return; }
     const ds = ev.target.closest('[data-sid]'); if (ds) { openWorkout(ds.dataset.sid); return; }
     const di = ev.target.closest('[data-item]');
     if (di) { const it = state.items.find(x => x.id === di.dataset.item); if (it) openWorkout(it.sid || it.id); }
@@ -879,7 +894,7 @@
   }
 
   // ---- log sheet: Recent / My foods / Meals
-  const lg = { meal:'breakfast', seg:'recent' };
+  const lg = { meal:'breakfast', seg:'recent', online:null };
   function openLog(meal) {
     lg.meal = meal; $('logSearch').value = '';
     $('logTitle').textContent = mealLabel(meal);
@@ -911,14 +926,62 @@
       empty = 'No saved meals yet. On the Food tab, tap ••• on a meal and choose Save as meal.';
     }
     if (!html && !raw) html = `<div class="cr"><span class="s">${empty}</span></div>`;
+    if (raw.length >= 2 && lg.seg !== 'meals') html += `<button class="cr" data-online="1"><span class="grow link">🔍 Search online for “${esc(raw)}”</span></button>`;
     if (raw && lg.seg !== 'meals') html += `<button class="cr" data-newq="1"><span class="grow link">Create “${esc(raw)}”</span></button>`;
-    $('logList').innerHTML = html ? `<div class="group">${html}</div>` : '<div class="group"><div class="cr"><span class="s">No matches.</span></div></div>';
+    let onl = '';
+    if (lg.online && lg.online.q === raw && lg.seg !== 'meals') {
+      onl = lg.online.loading ? '<p class="note">Searching…</p>' : lg.online.err ? `<p class="note">${esc(lg.online.err)}</p>`
+        : `<div class="sh">Online results · per 100 g</div><div class="group">${lg.online.list.map((f, i) =>
+          `<button class="cr" data-onl="${i}"><div class="grow"><div class="t">${esc(f.name)}</div><div class="s">${r0(f.calories)} kcal · ${macroLine(f)}</div></div><span class="chev">›</span></button>`).join('')}</div>`;
+    }
+    $('logList').innerHTML = (html ? `<div class="group">${html}</div>` : '<div class="group"><div class="cr"><span class="s">No matches.</span></div></div>') + onl;
   }
   $('logSearch').addEventListener('input', renderLogList);
+  $('logSearch').addEventListener('keydown', ev => { if (ev.key === 'Enter' && lg.seg !== 'meals' && $('logSearch').value.trim().length >= 2) { ev.preventDefault(); $('logSearch').blur(); runOnline($('logSearch').value.trim()); } });
+
+  // ---- online food search (USDA FoodData Central, free)
+  const FDC = 'https://api.nal.usda.gov/fdc/v1';
+  const fdcKey = () => encodeURIComponent((state.settings.fdcKey || '').trim() || 'DEMO_KEY');
+  async function fdcGet(path) {
+    const res = await fetch(FDC + path + (path.includes('?') ? '&' : '?') + 'api_key=' + fdcKey());
+    if (res.status === 429) throw new Error('limit');
+    if (!res.ok) throw new Error('http ' + res.status);
+    return res.json();
+  }
+  async function runOnline(q) {
+    if (q.length < 2) return;
+    lg.online = { q, loading:true, err:'', list:[] }; renderLogList();
+    try {
+      const j = await fdcGet('/foods/search?query=' + encodeURIComponent(q) + '&dataType=' + encodeURIComponent('Foundation,SR Legacy') + '&pageSize=12');
+      if (!lg.online || lg.online.q !== q) return;
+      const list = (j.foods || []).map(parseFDC).filter(Boolean);
+      lg.online = { q, loading:false, err: list.length ? '' : 'No matches found online. Try a simpler word, or create it yourself.', list };
+    } catch (e) {
+      if (!lg.online || lg.online.q !== q) return;
+      lg.online = { q, loading:false, list:[], err: e.message === 'limit' ? 'Online search limit reached. Add a free key in Settings → Food search, or try again later.'
+        : e instanceof TypeError ? "Couldn't reach the food database. Check your connection." : "Online search isn't working right now. You can still create the food yourself." };
+    }
+    renderLogList();
+  }
+  function openOnline(f) {
+    if (!f) return;
+    const id = f.id;
+    sv = { f:{ name: f.name.split(',').slice(0, 2).map(x => x.trim()).join(', ') }, ref:'', servings:1, meal:lg.meal,
+      on:{ id, per100:f, units:[{ label:'100 g', grams:100 }, { label:'1 g', grams:1 }], unit:0, loading:true, save:false } };
+    drawServ(true); open('servSheet');
+    fdcGet('/food/' + encodeURIComponent(id)).then(d => {
+      if (!sv || !sv.on || sv.on.id !== id) return;
+      const ports = parseFDCPortions(d);
+      if (ports.length) { sv.on.units = ports.concat(sv.on.units); sv.on.unit = 0; }
+      sv.on.loading = false; drawServ();
+    }).catch(() => { if (sv && sv.on && sv.on.id === id) { sv.on.loading = false; drawServ(); } });
+  }
   $('logSheet').addEventListener('click', ev => {
     const ls = ev.target.closest('[data-ls]'); if (ls) { lg.seg = ls.dataset.ls; renderLogList(); return; }
     const q = ev.target.closest('[data-quick]');
-    if (q) { const f = resolveFood(q.dataset.quick); if (!f) return; addEntry(f, 1, lg.meal, sel); save(); renderAll(); toast(`Added ${f.name}`); return; }
+    if (q) { openServ(q.dataset.quick); return; }
+    if (ev.target.closest('[data-online]')) { runOnline($('logSearch').value.trim()); return; }
+    const on = ev.target.closest('[data-onl]'); if (on) { openOnline(lg.online.list[Number(on.dataset.onl)]); return; }
     const p = ev.target.closest('[data-pick]'); if (p) { openServ(p.dataset.pick); return; }
     const am = ev.target.closest('[data-addmeal]'); if (am) { const m = state.meals.find(x => x.id === am.dataset.addmeal); if (m) addSaved(m); return; }
     const pm = ev.target.closest('[data-pickmeal]');
@@ -935,35 +998,73 @@
     if (ev.target.closest('#lgNew')) showManual('myfood', null, 'Create food');
   });
 
-  // ---- serving sheet
+  // ---- serving sheet: type how many servings you had
   let sv = null;
   function openServ(ref) {
     const f = resolveFood(ref); if (!f) return;
-    sv = { f, ref, servings: 1, meal: lg.meal }; drawServ(); open('servSheet');
+    sv = { f, ref, servings: 1, meal: lg.meal, on: null }; drawServ(true); open('servSheet');
   }
-  function drawServ() {
-    const f = sv.f, k = sv.servings;
+  function svBase() {
+    if (!sv.on) return sv.f;
+    const u = sv.on.units[sv.on.unit], k = u.grams / 100, p = sv.on.per100;
+    return { name: sv.f.name, calories: p.calories * k, protein: p.protein * k, carbs: p.carbs * k, fat: p.fat * k, score: null };
+  }
+  function drawServ(focus) {
+    const b = svBase(), k = sv.servings;
     $('servBody').innerHTML = `
-      <div class="card"><h2>${esc(f.name)}</h2><div class="sub">Macros shown for 1 serving as saved</div></div>
-      <div class="sh">Servings</div>
-      <div class="group"><div class="cr"><span class="grow">${fmt(k)} serving${k === 1 ? '' : 's'}</span>
-        <button class="link" id="svMinus" style="font-size:28px;padding:0 14px" aria-label="Less">−</button><button class="link" id="svPlus" style="font-size:28px;padding:0 14px" aria-label="More">+</button></div></div>
+      ${sv.on ? `<div class="group" style="margin-top:6px"><label class="cr"><span>Name</span><input type="text" id="svName" value="${esc(sv.f.name)}" style="text-align:left" autocomplete="off"></label></div>
+        <div class="note" style="margin:6px 4px">From USDA FoodData Central</div>`
+        : `<div class="card"><h2>${esc(sv.f.name)}</h2><div class="sub">Macros shown for 1 serving as saved</div></div>`}
+      ${sv.on ? `<div class="sh">One serving is</div><div class="group"><label class="cr"><select id="svUnit">${sv.on.units.map((u, i) => `<option value="${i}" ${i === sv.on.unit ? 'selected' : ''}>${esc(u.label)}</option>`).join('')}</select></label></div>${sv.on.loading ? '<p class="note">Loading serving sizes…</p>' : ''}` : ''}
+      <div class="sh">How many servings?</div>
+      <div class="group"><div class="cr"><button class="link" id="svMinus" style="font-size:30px;padding:0 14px" aria-label="Less">−</button>
+        <input type="number" inputmode="decimal" step="any" id="svIn" value="${fmt(k)}" aria-label="Servings">
+        <button class="link" id="svPlus" style="font-size:30px;padding:0 14px" aria-label="More">+</button></div></div>
       <div class="sh">Meal</div>${mealSeg(sv.meal)}
       <div class="sh">Totals</div>
       <div class="group">
-        <div class="cr"><span class="grow">Calories</span><span class="sub">${r0(f.calories * k)} kcal</span></div>
-        <div class="cr"><span class="grow">Protein</span><span class="sub">${r0(f.protein * k)} g</span></div>
-        <div class="cr"><span class="grow">Carbs</span><span class="sub">${r0(f.carbs * k)} g</span></div>
-        <div class="cr"><span class="grow">Fat</span><span class="sub">${r0(f.fat * k)} g</span></div></div>
-      <button class="btn" id="svAdd" style="margin-top:14px">Add to ${esc(mealLabel(sv.meal).toLowerCase())}</button>
-      ${sv.ref[0] === 'f' ? '<button class="btn sec" id="svEdit" style="margin-top:10px">Edit this food</button>' : ''}`;
+        <div class="cr"><span class="grow">Calories</span><span class="sub" id="svCal"></span></div>
+        <div class="cr"><span class="grow">Protein</span><span class="sub" id="svPro"></span></div>
+        <div class="cr"><span class="grow">Carbs</span><span class="sub" id="svCarb"></span></div>
+        <div class="cr"><span class="grow">Fat</span><span class="sub" id="svFat"></span></div></div>
+      ${sv.on ? `<div class="group" style="margin-top:12px"><label class="cr"><span class="grow">Save to My foods</span><input type="checkbox" id="svSave" ${sv.on.save ? 'checked' : ''}></label></div>` : ''}
+      <button class="btn" id="svAdd" style="margin-top:14px"></button>
+      ${sv.ref && sv.ref[0] === 'f' ? '<button class="btn sec" id="svEdit" style="margin-top:10px">Edit this food</button>' : ''}`;
+    updateServTotals();
+    if (focus) { const i = $('svIn'); i.focus(); i.select(); }
   }
+  function updateServTotals() {
+    const b = svBase(), k = sv.servings;
+    $('svCal').textContent = r0(b.calories * k) + ' kcal'; $('svPro').textContent = r0(b.protein * k) + ' g';
+    $('svCarb').textContent = r0(b.carbs * k) + ' g'; $('svFat').textContent = r0(b.fat * k) + ' g';
+    $('svAdd').textContent = 'Add to ' + mealLabel(sv.meal).toLowerCase();
+  }
+  $('servBody').addEventListener('input', ev => {
+    if (!sv) return;
+    if (ev.target.id === 'svIn') { sv.servings = Math.max(0, num(ev.target.value)); updateServTotals(); }
+    if (ev.target.id === 'svName') sv.f.name = ev.target.value;
+  });
+  $('servBody').addEventListener('change', ev => {
+    if (!sv) return;
+    if (ev.target.id === 'svUnit') { sv.on.unit = Number(ev.target.value); updateServTotals(); }
+    if (ev.target.id === 'svSave') sv.on.save = ev.target.checked;
+  });
   $('servBody').addEventListener('click', ev => {
     if (!sv) return;
-    if (ev.target.closest('#svMinus')) { sv.servings = Math.max(0.5, sv.servings - 0.5); drawServ(); return; }
-    if (ev.target.closest('#svPlus')) { sv.servings = Math.min(20, sv.servings + 0.5); drawServ(); return; }
-    const mp = ev.target.closest('[data-mp]'); if (mp) { sv.meal = mp.dataset.mp; drawServ(); return; }
-    if (ev.target.closest('#svAdd')) { addEntry(sv.f, sv.servings, sv.meal, sel); save(); close('servSheet'); renderAll(); toast(`Added to ${mealLabel(sv.meal).toLowerCase()}`); return; }
+    if (ev.target.closest('#svMinus')) { sv.servings = Math.max(0.5, Math.round((sv.servings - 0.5) * 100) / 100); drawServ(); return; }
+    if (ev.target.closest('#svPlus')) { sv.servings = Math.min(500, Math.round((sv.servings + 0.5) * 100) / 100); drawServ(); return; }
+    const mp = ev.target.closest('[data-mp]'); if (mp) { sv.meal = mp.dataset.mp; document.querySelectorAll('#servBody [data-mp]').forEach(b => b.classList.toggle('on', b === mp)); updateServTotals(); return; }
+    if (ev.target.closest('#svAdd')) {
+      if (!(sv.servings > 0)) { toast('Enter how many servings'); return; }
+      const b = svBase(), name = (sv.f.name || '').trim() || 'Food';
+      addEntry(Object.assign({}, b, { name }), sv.servings, sv.meal, sel);
+      if (sv.on && sv.on.save) {
+        const k = keyOf(name), ex1 = state.myFoods.find(x => keyOf(x.name) === k);
+        const vals = { calories: Math.round(b.calories * 10) / 10, protein: Math.round(b.protein * 10) / 10, carbs: Math.round(b.carbs * 10) / 10, fat: Math.round(b.fat * 10) / 10 };
+        if (ex1) Object.assign(ex1, vals); else state.myFoods.push(Object.assign({ id: uid(), name }, vals));
+      }
+      save(); close('servSheet'); renderAll(); toast(`Added ${fmt(sv.servings)} × ${name.length > 24 ? name.slice(0, 24) + '…' : name}`); return;
+    }
     if (ev.target.closest('#svEdit')) { const id = sv.ref.slice(2), f = state.myFoods.find(x => x.id === id); close('servSheet'); if (f) showManual('myfood', f, 'Edit food'); }
   });
 
@@ -1257,6 +1358,8 @@
     renderMajors();
     $('gCal').value = g.calories; $('gPro').value = g.protein; $('gCarb').value = g.carbs; $('gFat').value = g.fat;
     $('gInc').value = state.settings.increment || 5;
+    $('gKey').value = state.settings.fdcKey || '';
+    $('shareNote').textContent = 'This sends only the app, never your data. Your lifts, foods and weight stay on your phone, and anyone who opens the link starts with their own empty log. They open the link in Safari, tap the Share button, then Add to Home Screen. Link: ' + appUrl();
     const lb = state.lastBackup ? new Date(state.lastBackup).toLocaleDateString([], { month:'short', day:'numeric', year:'numeric' }) : 'Never';
     const stored = lsOK || idbOK;
     $('dataGroup').innerHTML = `
@@ -1278,6 +1381,22 @@
     save();
   };
   ['gCal', 'gPro', 'gCarb', 'gFat', 'gInc'].forEach(id => $(id).addEventListener('change', saveGoalsFromInputs));
+  $('gKey').addEventListener('change', () => { state.settings.fdcKey = $('gKey').value.trim(); save(); toast(state.settings.fdcKey ? 'Key saved' : 'Using the shared demo key'); });
+
+  // ---- share the app (the link carries no data; everyone's log lives only on their own phone)
+  const appUrl = () => location.origin + location.pathname.replace(/[^/]*$/, '');
+  async function copyLink() {
+    try { await navigator.clipboard.writeText(appUrl()); toast('Link copied'); }
+    catch (e) { toast('Copy it from the note below'); }
+  }
+  $('copyBtn').addEventListener('click', copyLink);
+  $('shareBtn').addEventListener('click', async () => {
+    if (navigator.share) {
+      try { await navigator.share({ title:'IronLog', text:'My lift and food tracker. Open this in Safari, then tap Share and Add to Home Screen.', url: appUrl() }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    copyLink();
+  });
 
   // =====================================================================
   // Body weight sheet
