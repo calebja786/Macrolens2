@@ -460,11 +460,192 @@ function parseFDCPortions(detail) {
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// Profile: calories and macros from age, height, weight, activity and goal
+// ---------------------------------------------------------------------------
+
+const ACTIVITY = [
+  ['sedentary', 'Mostly sitting', 1.2, 'Desk job, little exercise'],
+  ['light', 'Lightly active', 1.375, 'Exercise 1 to 3 days a week'],
+  ['moderate', 'Moderately active', 1.55, 'Training 3 to 5 days a week'],
+  ['very', 'Very active', 1.725, 'Hard training 6 to 7 days a week'],
+  ['extra', 'Extremely active', 1.9, 'Hard training plus a physical job']
+];
+const WEIGHT_GOALS = [
+  ['maintain', 'Maintain my weight', 'Eat at maintenance'],
+  ['recomp', 'Gain muscle, stay the same weight', 'Maintenance calories, high protein'],
+  ['cutmuscle', 'Lose weight, keep muscle', 'Moderate deficit, very high protein'],
+  ['lose', 'Lose weight', 'Steady deficit'],
+  ['bulk', 'Gain weight (bulk)', 'Small surplus to build size']
+];
+const GOAL_FACTOR = { maintain: 1, recomp: 1, cutmuscle: 0.85, lose: 0.8, bulk: 1.1 };
+const GOAL_PROTEIN = { maintain: 0.8, recomp: 1.0, cutmuscle: 1.1, lose: 0.9, bulk: 0.9 };   // grams per lb of body weight
+
+// Mifflin-St Jeor resting energy, kcal/day
+function bmrOf(p) {
+  const kg = p.weightLb * 0.45359237, cm = p.heightIn * 2.54;
+  return 10 * kg + 6.25 * cm - 5 * p.age + (p.sex === 'female' ? -161 : 5);
+}
+
+// p: { age, sex:'male'|'female', heightIn, weightLb, activity, weightGoal }
+function calcMacros(p) {
+  if (!p || !(p.age > 0) || !(p.heightIn > 0) || !(p.weightLb > 0) || !p.sex) return null;
+  const act = (ACTIVITY.find(a => a[0] === p.activity) || ACTIVITY[2])[2];
+  const bmr = bmrOf(p), tdee = bmr * act, bmi = p.weightLb * 703 / (p.heightIn * p.heightIn);
+  let goal = GOAL_FACTOR[p.weightGoal] ? p.weightGoal : 'maintain';
+  const notes = [];
+  if ((goal === 'lose' || goal === 'cutmuscle') && (p.age < 18 || bmi < 18.5)) {
+    notes.push(p.age < 18
+      ? 'You are under 18, so these are maintenance calories. Talk with a doctor before trying to lose weight.'
+      : 'Your BMI is already low, so these are maintenance calories. Talk with a doctor before trying to lose weight.');
+    goal = 'maintain';
+  }
+  let kcal = tdee * GOAL_FACTOR[goal];
+  const floor = p.sex === 'female' ? 1200 : 1500;
+  if (GOAL_FACTOR[goal] < 1 && kcal < floor) { kcal = Math.min(floor, tdee); notes.push('Calories are held at a safe minimum.'); }
+  kcal = Math.round(kcal / 10) * 10;
+  let protein = Math.min(GOAL_PROTEIN[goal] * p.weightLb, kcal * 0.4 / 4);
+  let fat = Math.max(kcal * 0.25 / 9, 0.3 * p.weightLb);
+  protein = Math.round(protein); fat = Math.round(fat);
+  const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
+  return { calories: kcal, protein, carbs, fat, bmr: Math.round(bmr), tdee: Math.round(tdee), goal, notes,
+    deltaPct: Math.round((GOAL_FACTOR[goal] - 1) * 100) };
+}
+
+// ---------------------------------------------------------------------------
+// Training plan from goals (a starting point, not a prescription)
+// ---------------------------------------------------------------------------
+
+function trainingPlan(p) {
+  if (!p || !p.goals || !p.goals.length) return null;
+  const order = ['stronger', 'muscle', 'lose', 'cardio', 'longevity', 'maintain'];
+  const main = order.find(g => p.goals.includes(g)) || 'maintain';
+  const days = Math.max(1, Math.min(7, Math.round(p.daysPerWeek) || 3));
+  const strength = main === 'stronger';
+  const split = n => {
+    if (n <= 2) return ['Full body A', 'Full body B'].slice(0, n);
+    if (n === 3) return strength ? ['Squat + Bench', 'Deadlift + Overhead', 'Bench + Squat'] : ['Full body A', 'Full body B', 'Full body C'];
+    if (n === 4) return ['Upper', 'Lower', 'Upper', 'Lower'];
+    if (n === 5) return strength ? ['Squat day', 'Bench day', 'Deadlift day', 'Overhead day', 'Accessories'] : ['Push', 'Pull', 'Legs', 'Upper', 'Lower'];
+    return strength ? ['Squat', 'Bench', 'Deadlift', 'Overhead press', 'Volume day', 'Accessories'] : ['Push', 'Pull', 'Legs', 'Push', 'Pull', 'Legs'];
+  };
+  const base = {
+    stronger: { title: 'Strength', summary: 'Heavy compound lifts with small, steady jumps in weight.', main: '3 to 5 reps', accessory: '8 to 12 reps', defaultReps: 5, runs: 1 },
+    muscle: { title: 'Build muscle', summary: 'Moderate weights with plenty of sets close to failure.', main: '6 to 10 reps', accessory: '10 to 15 reps', defaultReps: 10, runs: 1 },
+    lose: { title: 'Lose fat, keep muscle', summary: 'Keep lifting heavy to hold on to muscle, and add some cardio.', main: '5 to 8 reps', accessory: '8 to 12 reps', defaultReps: 8, runs: 2 },
+    cardio: { title: 'Endurance', summary: 'Regular runs with two strength days to stay durable.', main: '8 to 12 reps', accessory: '12 to 15 reps', defaultReps: 10, runs: 3 },
+    longevity: { title: 'Long-term health', summary: 'Strength training a few days a week plus easy cardio you can keep up for years.', main: '8 to 12 reps', accessory: '10 to 15 reps', defaultReps: 10, runs: 2 },
+    maintain: { title: 'Maintain', summary: 'A simple routine to hold your strength and fitness.', main: '6 to 10 reps', accessory: '8 to 12 reps', defaultReps: 8, runs: 1 }
+  }[main];
+  let lift = days;
+  if (main === 'cardio') lift = Math.min(days, 3);
+  if (main === 'longevity') lift = Math.min(days, 3);
+  const runs = main === 'cardio' ? (days >= 5 ? 2 : 3) : days >= 6 ? Math.min(base.runs, 1) : base.runs;
+  const tips = [];
+  if (strength) tips.push('Add weight only when you hit every planned rep.');
+  if (main === 'muscle') tips.push('Aim for about 10 to 20 hard sets per muscle each week.');
+  if (main === 'lose') tips.push('Keep the weights heavy as you lose weight. That tells your body to keep muscle.');
+  if (main === 'cardio') tips.push('Keep most runs easy, and make one a little longer each week.');
+  if (main === 'longevity') tips.push('Add a few walks and some mobility work on rest days.');
+  if (p.goals.includes('cardio') && main !== 'cardio') tips.push('Keep runs easy on days before heavy leg work.');
+  return { focus: main, title: base.title, summary: base.summary, week: split(lift), liftDays: lift, runsPerWeek: runs,
+    mainReps: base.main, accessoryReps: base.accessory, defaultReps: base.defaultReps, tips };
+}
+
+// ---------------------------------------------------------------------------
+// Running: pace, weekly totals, and what to run next
+// ---------------------------------------------------------------------------
+
+const fmtClock = secs => {
+  secs = Math.round(secs);
+  const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(s).padStart(2, '0');
+};
+const round1 = x => Math.round(x * 10) / 10;
+
+function runWeeks(runs, today, n) {
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const wk = weekOf(addDays(today, -7 * i)), start = wk[0], end = wk[6];
+    const rs = (runs || []).filter(r => r.day >= start && r.day <= end);
+    const timed = rs.filter(r => r.secs > 0 && r.miles > 0);
+    const tm = timed.reduce((s, r) => s + r.miles, 0), ts = timed.reduce((s, r) => s + r.secs, 0);
+    out.push({ start, end, miles: Math.round(rs.reduce((s, r) => s + (r.miles || 0), 0) * 100) / 100, runs: rs.length, pace: tm > 0 ? ts / tm : null });
+  }
+  return out;
+}
+
+function runStats(runs, today) {
+  const weeks = runWeeks(runs, today, 12), cur = weeks[weeks.length - 1];
+  const first = weeks.findIndex(w => w.runs > 0);
+  let win = [];
+  if (first >= 0) { const done = weeks.slice(first, -1); win = done.length ? done.slice(-4) : [cur]; }
+  const avg = k => win.length ? win.reduce((s, w) => s + w[k], 0) / win.length : 0;
+  const timed = (runs || []).filter(r => r.secs > 0 && r.miles > 0);
+  const recent = timed.filter(r => daysBetween(r.day, today) <= 28), use = recent.length ? recent : timed;
+  const um = use.reduce((s, r) => s + r.miles, 0), us = use.reduce((s, r) => s + r.secs, 0);
+  return { weeks: weeks.slice(-8), thisWeek: cur, avgMiles: avg('miles'), avgRuns: avg('runs'), avgPace: um > 0 ? us / um : null,
+    longest: (runs || []).reduce((m, r) => Math.max(m, r.miles || 0), 0), total: (runs || []).length, weeksCounted: win.length };
+}
+
+// Days per week you lift, averaged over the last 4 weeks (or less if you're new)
+function liftDaysPerWeek(items, today) {
+  const days = [...new Set((items || []).filter(i => isLift(i) && i.log && workingSets(i.log.sets).length && daysBetween(i.day, today) >= 0 && daysBetween(i.day, today) < 28).map(i => i.day))].sort();
+  if (!days.length) return 0;
+  const weeks = Math.min(4, Math.max(1, Math.ceil((daysBetween(days[0], today) + 1) / 7)));
+  return Math.round(days.length / weeks * 10) / 10;
+}
+
+// What to run next. Changes one thing at a time: distance first, then speed, with a lighter run now and then.
+function suggestRun(runs, today, liftDays) {
+  const rs = (runs || []).filter(r => r.miles > 0 && r.secs > 0).sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : (a.t || 0) - (b.t || 0));
+  if (!rs.length) return { kind: 'start', title: 'Start easy', miles: 1.5, paceLow: null, paceHigh: null,
+    lines: ['Run or walk about 1.5 miles at a pace where you could talk.', 'Log it here and the suggestions will start fitting you.'], plan: [], faster: null, weekTarget: null, runsPerWeek: 1 };
+  const last = rs[rs.length - 1], prev = rs.length > 1 ? rs[rs.length - 2] : null;
+  const lastPace = last.secs / last.miles, prevPace = prev ? prev.secs / prev.miles : null;
+  const heavy = liftDays >= 5, lines = [];
+  let streak = 0;
+  for (let i = rs.length - 1; i > 0 && rs[i].miles >= rs[i - 1].miles * 1.05; i--) streak++;
+  const stats = runStats(rs, today);
+  const rpw = Math.max(1, Math.round(stats.avgRuns || 1));
+  let kind, miles, lo, hi, title;
+  if (rs.length >= 2 && streak >= 3) {
+    kind = 'cutback'; title = 'Lighter run'; miles = round1(last.miles * 0.8); lo = lastPace + 10; hi = lastPace + 25;
+    lines.push('You have added distance 3 runs in a row. A lighter run lets your body catch up.');
+  } else if (prev && last.miles < prev.miles * 0.85) {
+    kind = 'rebuild'; title = 'Build back up'; miles = round1(prev.miles); lo = lastPace - 5; hi = lastPace + 5;
+    lines.push('Your last run was shorter, so go back to ' + round1(prev.miles) + ' miles.');
+  } else if (prev && lastPace > prevPace * 1.08 && last.miles > prev.miles) {
+    kind = 'hold'; title = 'Hold the distance'; miles = last.miles; lo = lastPace - 10; hi = lastPace - 3;
+    lines.push('Your pace slowed when the distance grew. Run the same distance again and settle into it.');
+  } else {
+    kind = 'build'; title = 'Go a little farther';
+    const cap = heavy ? 0.5 : 1;
+    const delta = Math.min(cap, Math.max(0.2, last.miles * 0.1));
+    miles = round1(last.miles + delta);
+    lo = heavy ? lastPace + 5 : lastPace; hi = heavy ? lastPace + 20 : lastPace + 10;
+    lines.push('Add about 10% to your last run (' + round1(last.miles) + ' miles) and keep the pace about the same.');
+  }
+  if (heavy) lines.push('You lift ' + (Math.round(liftDays * 10) / 10) + ' days a week, so keep this one easy and avoid the day before heavy leg work.');
+  else if (liftDays >= 3) lines.push('Your lifting load is moderate, so you have room to build a bit.');
+  const faster = { miles: round1(last.miles), pace: Math.round(lastPace - 10), secs: Math.round(last.miles * (lastPace - 10)) };
+  let weekTarget = null, plan = [];
+  if (rpw >= 2) {
+    const base = stats.avgMiles || last.miles * rpw;
+    weekTarget = round1(base * (kind === 'cutback' ? 0.8 : 1.1));
+    const long = round1(weekTarget * Math.max(0.4, 1 / rpw + 0.1)), rest = round1((weekTarget - long) / (rpw - 1));
+    plan = [{ label: 'Long run', miles: long }].concat(Array.from({ length: rpw - 1 }, () => ({ label: 'Easy run', miles: rest })));
+    lines.push('You run about ' + rpw + ' times a week. Aim for about ' + weekTarget + ' miles this week.');
+  }
+  return { kind, title, miles, paceLow: Math.round(lo), paceHigh: Math.round(hi), timeLow: Math.round(miles * lo), timeHigh: Math.round(miles * hi),
+    lines, plan, faster, weekTarget, runsPerWeek: rpw };
+}
+
 if (typeof module !== 'undefined') module.exports = {
   ratingFor, parseOFF,
   daysBetween, addDays, weekOf, monthMatrix, fmtDay,
   e1rm, topSet, volumeOf, keyOf, historyFor, suggestNext, liftSeries,
   rangeStart, filterRange, liftSummary, dayTotals, foodDaily,
   groupSessions, majorLiftOf, majorHistory, MAJOR_LABEL, accessoriesFor, ACCESSORIES, DEFAULT_MAJOR, equivWeight, goalSeries, slopePerDay, majorProgress,
-  parseFDC, parseFDCPortions, weightSeries, weightSummary, MEALS, mealForHour, entriesByMeal, mealKcal, lastDayWithMeal
+  parseFDC, parseFDCPortions, ACTIVITY, WEIGHT_GOALS, bmrOf, calcMacros, trainingPlan, fmtClock, round1, runWeeks, runStats, liftDaysPerWeek, suggestRun, weightSeries, weightSummary, MEALS, mealForHour, entriesByMeal, mealKcal, lastDayWithMeal
 };

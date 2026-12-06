@@ -195,6 +195,19 @@
   .mline { font-size:14px; color:var(--sub); white-space:normal; }
   .cr select { background:transparent; border:0; outline:0; color:var(--text); font:inherit; font-size:16px; text-align:right; max-width:62%; -webkit-appearance:none; appearance:none; padding:4px 0; }
   .cr #svIn { font-size:24px; font-weight:800; text-align:center; }
+  #runSheet { z-index:30; }
+  #onbSheet { z-index:60; }
+  .opt { display:flex; align-items:center; gap:12px; padding:13px 16px; width:100%; text-align:left; border-top:.5px solid var(--line); }
+  .opt:first-child { border-top:0; }
+  .opt .t { font-weight:600; }
+  .opt .rad { width:24px; height:24px; border-radius:50%; border:2px solid #59595d; flex:none; display:flex; align-items:center; justify-content:center; color:#000; font-size:14px; font-weight:900; }
+  .opt.on .rad { background:var(--gold); border-color:var(--gold); }
+  .opt.on .rad::after { content:'✓'; }
+  .prog { display:flex; gap:6px; justify-content:center; margin:2px 0 6px; }
+  .prog i { width:7px; height:7px; border-radius:50%; background:#3a3a3c; }
+  .prog i.on { background:var(--gold); }
+  .cr input.sm { flex:none; width:64px; background:var(--card2); border-radius:9px; padding:8px 4px; text-align:center; }
+  .lead { font-size:15px; color:var(--sub); margin:2px 4px 14px; line-height:1.4; }
   #logSheet,#weightSheet { z-index:22; }
   #servSheet { z-index:30; }
   #actSheet { z-index:40; }
@@ -215,7 +228,7 @@
   </div>
   <div class="week" id="weekStrip"></div>
 
-  <div class="shr"><div class="sh" id="dayTitle"></div><button class="link" id="addLift">+ Workout</button></div>
+  <div class="shr"><div class="sh" id="dayTitle"></div><span><button class="link" id="addRunToday" style="margin-right:16px">+ Run</button><button class="link" id="addLift">+ Workout</button></span></div>
   <div id="dayLifts"></div>
 
   <div class="shr"><div class="sh">Progress</div></div>
@@ -228,11 +241,23 @@
 <!-- ============ LIFTS ============ -->
 <main class="tab" id="tab-lifts">
   <header class="lt"><div class="kicker">Training log</div><h1 class="title">Lifts</h1><i class="goldbar"></i></header>
+  <div id="planBox"></div>
   <input class="search" type="search" id="liftSearch" placeholder="Search lifts" autocomplete="off">
   <div class="sh">Exercises</div>
   <div id="exerciseList"></div>
   <div class="sh">Recent workouts</div>
   <div id="recentList"></div>
+</main>
+
+<!-- ============ RUN ============ -->
+<main class="tab" id="tab-run">
+  <header class="lt"><div class="kicker">Cardio log</div><h1 class="title">Run</h1><i class="goldbar"></i></header>
+  <div id="runSummary"></div>
+  <div class="sh">Next run</div>
+  <div id="runNext"></div>
+  <button class="btn" id="addRun" style="margin-top:12px">+ Log a run</button>
+  <div class="sh">History</div>
+  <div id="runList"></div>
 </main>
 
 <!-- ============ FOOD ============ -->
@@ -257,6 +282,9 @@
 <!-- ============ SETTINGS ============ -->
 <main class="tab" id="tab-settings">
   <header class="lt"><div class="kicker">Preferences</div><h1 class="title">Settings</h1><i class="goldbar"></i></header>
+  <div class="sh">Profile &amp; goal</div>
+  <div id="profileBox"></div>
+  <p class="note">Your calories and macros come from your age, height, weight, activity and goal. They update when you log a new weight. These are estimates, not medical advice.</p>
   <div class="sh">Major lifts &amp; goals</div>
   <div id="majorList"></div>
   <button class="btn sec small" id="addMajor">+ Add major lift</button>
@@ -289,6 +317,7 @@
 <nav class="tabbar"><div>
   <button data-tab="today" class="on"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Today</button>
   <button data-tab="lifts"><svg viewBox="0 0 24 24"><path d="M6.5 7.5v9M17.5 7.5v9M3.5 10v4M20.5 10v4M6.5 12h11"/></svg>Lifts</button>
+  <button data-tab="run"><svg viewBox="0 0 24 24"><circle cx="14.5" cy="4.5" r="1.8"/><path d="M5 21l4-6 3.5 2.5L16 12M9.5 10l4-2 3.5 3.5 3 .5M8 8l-3 3"/></svg>Run</button>
   <button data-tab="food"><svg viewBox="0 0 24 24"><path d="M12 8.5c-2-2-6-1.5-6 3.5 0 3.5 2 7 4 7 .8 0 1.2-.4 2-.4s1.2.4 2 .4c2 0 4-3.5 4-7 0-5-4-5.5-6-3.5z"/><path d="M12 8.5c0-2 1-3.5 2.5-4.5"/></svg>Food</button>
   <button data-tab="settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="8.5" cy="17" r="2.3"/></svg>Settings</button>
 </div></nav>
@@ -357,6 +386,13 @@
   <div id="actBody"></div>
 </div></div>
 
+<div class="sheet" id="runSheet"><div class="inner">
+  <div class="nav"><button class="link l" data-close="runSheet">Cancel</button><h3 id="runTitle">Log run</h3><button class="link r" id="saveRun">Save</button></div>
+  <div id="runBody"></div>
+</div></div>
+
+<div class="sheet" id="onbSheet"><div class="inner" id="onbBody"></div></div>
+
 <div class="toast" id="toast"></div>
 
 <script src="logic.js"></script>
@@ -373,7 +409,7 @@
   const defaultMajor = () => DEFAULT_MAJOR.map((name, i) => ({ id:'m' + (i + 1), name, goal:'', reps:1 }));
   const defaults = () => ({
     goals: { calories:2200, protein:150, carbs:230, fat:70 },
-    entries: [], items: [], weights: [], major: defaultMajor(), myFoods: [], meals: [],
+    entries: [], items: [], weights: [], major: defaultMajor(), myFoods: [], meals: [], runs: [], profile: null,
     settings: { increment:5, increments:{} },
     lastBackup: 0, _savedAt: 0
   });
@@ -382,11 +418,19 @@
     s.goals = Object.assign(defaults().goals, s.goals || {});
     s.settings = Object.assign({ increment:5, increments:{} }, s.settings || {});
     if (!s.settings.increments || typeof s.settings.increments !== 'object') s.settings.increments = {};
-    ['entries', 'items', 'weights', 'myFoods', 'meals'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
+    ['entries', 'items', 'weights', 'myFoods', 'meals', 'runs'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
     if (!Array.isArray(s.major)) s.major = defaultMajor();
     s.major = s.major.filter(m => m && typeof m === 'object').map((m, i) => ({
       id: m.id || 'm' + i + Math.random().toString(36).slice(2, 6), name: String(m.name || ''),
       goal: Number(m.goal) > 0 ? Number(m.goal) : '', reps: Number(m.reps) > 0 ? Math.round(Number(m.reps)) : 1 }));
+    if (!s.profile || typeof s.profile !== 'object') s.profile = null;
+    // runs logged in earlier versions become run entries, once
+    s.items.forEach(i => {
+      if (i && i.type === 'run' && !i.migrated && i.log && Number(i.log.miles) > 0) {
+        i.migrated = true;
+        if (!s.runs.some(r => r.id === 'm-' + i.id)) s.runs.push({ id:'m-' + i.id, day:i.day, miles:Number(i.log.miles), secs:Number(i.log.minutes) > 0 ? Math.round(Number(i.log.minutes) * 60) : 0, t:i.t || 0 });
+      }
+    });
     s.entries.forEach(e => { if (!e.meal) e.meal = e.t ? mealForHour(new Date(e.t).getHours()) : 'snacks'; });
     return s;
   };
@@ -530,7 +574,7 @@
     const week = weekOf(sel), byDay = itemsByDay();
     $('wkLabel').textContent = shortDate(week[0]) + ' – ' + shortDate(week[6]);
     $('weekStrip').innerHTML = week.map((d, i) => {
-      const its = byDay[d] || [], pl = its.some(x => !x.log), lg = its.some(x => x.log);
+      const its = byDay[d] || [], pl = its.some(x => !x.log), lg = its.some(x => x.log) || state.runs.some(r => r.day === d);
       return `<button class="wd ${d === sel ? 'sel' : ''} ${d === today ? 'today' : ''}" data-wday="${d}" aria-label="${esc(longDate(d))}">
         <span class="dow">${'SMTWTFS'[i]}</span><span class="dn">${Number(d.slice(8))}</span>
         <span class="dots">${pl ? '<i class="dot p"></i>' : ''}${lg ? '<i class="dot l"></i>' : ''}</span></button>`;
@@ -538,8 +582,10 @@
 
     $('dayTitle').textContent = sel === today ? "Today's lifts" : longDate(sel);
     const sessions = groupSessions(byDay[sel] || []);
-    $('dayLifts').innerHTML = sessions.length ? sessions.map(sessionGroup).join('')
-      : '<div class="group"><div class="cr"><span class="s">Nothing planned. Tap + Workout to plan or log one.</span></div></div>';
+    const dayRuns = state.runs.filter(r => r.day === sel);
+    const runHtml = dayRuns.length ? `<div class="group" style="margin-bottom:10px">${dayRuns.map(r => `<button class="cr" data-run="${r.id}"><div class="grow"><div class="t">Run · ${fmt(r.miles)} mi</div><div class="s">${r.secs ? fmtClock(r.secs) + ' · ' + fmtClock(r.secs / r.miles) + ' /mi' : 'No time logged'}</div></div><span class="check">✓</span><span class="chev">›</span></button>`).join('')}</div>` : '';
+    $('dayLifts').innerHTML = sessions.map(sessionGroup).join('') + runHtml
+      + (!sessions.length && !dayRuns.length ? '<div class="group"><div class="cr"><span class="s">Nothing planned. Tap + Workout or + Run to plan or log one.</span></div></div>' : '');
 
     renderProgress();
 
@@ -565,7 +611,10 @@
       ? `<div class="card nudge"><b>Install IronLog</b><div class="s">Tap the Share button in Safari, then Add to Home Screen, and open it from there. Your log is saved only in the Home Screen app.</div><button class="link" id="hintOff" style="margin-top:8px;font-weight:700">Got it</button></div>` : '';
     const backupNudge = (n >= 8 && Date.now() - (state.lastBackup || 0) > 14 * 864e5)
       ? `<button class="card tapcard nudge" id="nudgeBtn"><b>Back up your data</b><div class="s">Save a copy to Files so you never lose your log. Tap to do it →</div></button>` : '';
-    $('nudge').innerHTML = hint + backupNudge;
+    const profileNudge = (!state.profile && hasData())
+      ? `<div class="card nudge"><b>Set up your profile</b><div class="s">Tell the app your goals and body and it will set your macros and suggest a training plan. Nothing you've logged changes.</div>
+          <div class="row" style="gap:18px;margin-top:8px"><button class="link" data-onb2 style="font-weight:700">Set up</button><button class="link" id="profNo" style="color:var(--sub)">Not now</button></div></div>` : '';
+    $('nudge').innerHTML = hint + profileNudge + backupNudge;
   }
 
   function renderProgress() {
@@ -628,8 +677,12 @@
   $('weekStrip').addEventListener('click', ev => { const b = ev.target.closest('[data-wday]'); if (b) { sel = b.dataset.wday; renderToday(); } });
   $('nutCard').addEventListener('click', () => showTab('food'));
   $('addLift').addEventListener('click', () => openWorkout(null, sel));
+  $('addRunToday').addEventListener('click', () => openRun(null, sel));
   document.addEventListener('click', ev => {
     if (ev.target.closest('#nudgeBtn')) showTab('settings');
+    if (ev.target.closest('[data-onb2]')) { openOnboarding(); return; }
+    if (ev.target.closest('#profNo')) { state.profile = { skipped:true }; save(); renderAll(); return; }
+    const dr = ev.target.closest('[data-run]'); if (dr) { openRun(dr.dataset.run); return; }
     if (ev.target.closest('#hintOff')) { try { localStorage.setItem('ironlog-hint-off', '1'); } catch (e) {} renderToday(); return; }
     const ds = ev.target.closest('[data-sid]'); if (ds) { openWorkout(ds.dataset.sid); return; }
     const di = ev.target.closest('[data-item]');
@@ -1211,6 +1264,10 @@
       if (card.querySelector('.ps').value === '') card.querySelector('.ps').value = lp.sets || workingSets(last.log.sets).length || '';
       if (card.querySelector('.pr').value === '') card.querySelector('.pr').value = lp.reps || Math.max(...workingSets(last.log.sets).map(s => s.r)) || '';
     }
+    if (!last && hasProfile()) {
+      const pl = trainingPlan(state.profile);
+      if (pl) { if (card.querySelector('.ps').value === '') card.querySelector('.ps').value = 3; if (card.querySelector('.pr').value === '') card.querySelector('.pr').value = pl.defaultReps; }
+    }
     if (r.sug && card.querySelector('.pw').value === '') card.querySelector('.pw').value = r.sug.weight;
     card.querySelector('.pi').value = incFor(name);
     updateSugg(card);
@@ -1355,6 +1412,7 @@
 
   function renderSettings() {
     const g = state.goals;
+    renderProfileBox();
     renderMajors();
     $('gCal').value = g.calories; $('gPro').value = g.protein; $('gCarb').value = g.carbs; $('gFat').value = g.fat;
     $('gInc').value = state.settings.increment || 5;
@@ -1376,8 +1434,11 @@
   }
 
   const saveGoalsFromInputs = () => {
+    const before = state.goals;
     state.goals = { calories: num($('gCal').value), protein: num($('gPro').value), carbs: num($('gCarb').value), fat: num($('gFat').value) };
     state.settings.increment = num($('gInc').value) > 0 ? num($('gInc').value) : 5;
+    const edited = ['calories', 'protein', 'carbs', 'fat'].some(k => before[k] !== state.goals[k]);
+    if (edited && state.profile && state.profile.auto) { state.profile.auto = false; toast('Automatic macros turned off'); renderProfileBox(); }
     save();
   };
   ['gCal', 'gPro', 'gCarb', 'gFat', 'gInc'].forEach(id => $(id).addEventListener('change', saveGoalsFromInputs));
@@ -1417,21 +1478,25 @@
         <label class="cr"><span class="grow">Weight (lb)</span><input type="number" inputmode="decimal" id="wVal" value="${e ? e.w : (sum ? sum.current : '')}" placeholder="0"></label></div>
       <button class="btn" id="wSave" style="margin-top:10px">${e ? 'Save changes' : 'Log weight'}</button>
       ${e ? '<button class="btn sec" id="wCancel" style="margin-top:10px">Cancel edit</button><button class="btn danger" id="wDel">Delete this weigh-in</button>' : ''}
+      <div id="wGoalBox"></div>
       <div class="sh">History</div>
       ${ent.length ? `<div class="group">${ent.map(w => `<button class="cr" data-w="${w.id}"><div class="grow"><div class="t">${esc(fullDate(w.day))}</div></div><span class="sub">${fmt(w.w)} lb</span><span class="chev">›</span></button>`).join('')}</div>`
         : '<div class="group"><div class="cr"><span class="s">No weigh-ins yet.</span></div></div>'}`;
+    renderWGoal();
   }
   $('weightBody').addEventListener('click', ev => {
     const w = ev.target.closest('[data-w]'); if (w) { wEdit = w.dataset.w; drawWeight(); window.scrollTo(0, 0); $('weightSheet').scrollTop = 0; return; }
+    const wg = ev.target.closest('[data-wg]');
+    if (wg && state.profile) { state.profile.weightGoal = wg.dataset.wg; state.profile.auto = true; save(); applyAutoMacros(true); renderWGoal(); renderAll(); toast('Daily macros set for this goal'); return; }
     if (ev.target.closest('#wCancel')) { wEdit = null; drawWeight(); return; }
     const del = ev.target.closest('#wDel');
-    if (del) { armConfirm(del, 'Tap again to delete', () => { state.weights = state.weights.filter(x => x.id !== wEdit); wEdit = null; save(); drawWeight(); renderAll(); }); return; }
+    if (del) { armConfirm(del, 'Tap again to delete', () => { state.weights = state.weights.filter(x => x.id !== wEdit); wEdit = null; save(); applyAutoMacros(true); drawWeight(); renderAll(); }); return; }
     if (ev.target.closest('#wSave')) {
       const val = num($('wVal').value), day = $('wDay').value || dayKey();
       if (!(val > 0)) { toast('Enter your weight'); return; }
       const e = wEdit ? state.weights.find(x => x.id === wEdit) : null;
       if (e) Object.assign(e, { day, w: val }); else state.weights.push({ id: uid(), day, w: val, t: Date.now() });
-      wEdit = null; save(); drawWeight(); renderAll(); toast('Weight saved');
+      wEdit = null; save(); const upd = applyAutoMacros(true); drawWeight(); renderAll(); toast(upd ? 'Weight saved · daily macros updated' : 'Weight saved');
     }
   });
 
@@ -1461,6 +1526,8 @@
       state.myFoods = mergeBy(state.myFoods, incoming.myFoods);
       state.meals = mergeBy(state.meals, incoming.meals);
       if (Array.isArray(rawIn.major)) state.major = incoming.major;
+      state.runs = mergeBy(state.runs, incoming.runs);
+      if (rawIn.profile) state.profile = incoming.profile;
       state.goals = incoming.goals; state.settings = incoming.settings;
       save(); renderAll(); toast(`Restored ${incoming.items.length} lifts and ${incoming.entries.length} foods`);
     } catch (e) { toast("That file isn't an IronLog backup"); }
@@ -1567,6 +1634,255 @@
   }
 
   // =====================================================================
+  // Profile, goals and automatic macros
+  // =====================================================================
+  const GOAL_CHOICES = [['stronger', 'Get stronger', 'Lift heavier weights'], ['muscle', 'Build muscle', 'Add size and shape'], ['lose', 'Lose fat', 'Lean out and keep muscle'],
+    ['cardio', 'Run and cardio', 'Build endurance'], ['longevity', 'Stay healthy long-term', 'Strength and fitness for life'], ['maintain', 'Maintain what I have', 'Keep things steady']];
+  const hasData = () => !!(state.items.length || state.entries.length || state.weights.length || state.runs.length);
+  const hasProfile = () => !!(state.profile && state.profile.done);
+  const currentWeightLb = () => { const s = weightSeries(state.weights); return s.length ? s[s.length - 1].value : (state.profile && state.profile.weightLb) || 0; };
+  const profileCalc = () => hasProfile() ? calcMacros(Object.assign({}, state.profile, { weightLb: currentWeightLb() })) : null;
+  const macroSummary = c => `${commas(c.calories)} kcal · P ${c.protein} g · C ${c.carbs} g · F ${c.fat} g`;
+
+  // sets your daily goals from the profile (only while "automatic" is on). Returns true if they changed.
+  function applyAutoMacros(quiet) {
+    const p = state.profile; if (!p || !p.done || !p.auto) return false;
+    const c = profileCalc(); if (!c) return false;
+    const g = state.goals, changed = g.calories !== c.calories || g.protein !== c.protein || g.carbs !== c.carbs || g.fat !== c.fat;
+    state.goals = { calories: c.calories, protein: c.protein, carbs: c.carbs, fat: c.fat };
+    save(); if (changed && !quiet) toast('Daily macros updated for your goal');
+    return changed;
+  }
+  const optRows = (list, cur, attr) => list.map(g => `<button class="opt ${g[0] === cur ? 'on' : ''}" ${attr}="${g[0]}"><span class="rad"></span><div class="grow"><div class="t">${esc(g[1])}</div><div class="s" style="white-space:normal">${esc(g[2] || g[3] || '')}</div></div></button>`).join('');
+
+  function renderWGoal() {
+    const box = $('wGoalBox'); if (!box) return;
+    if (!hasProfile()) {
+      box.innerHTML = `<div class="sh">Weight goal</div><button class="card tapcard nudge" data-onb2><b>Get your macros set for you</b><div class="s">Answer a few questions and the app picks your daily calories and macros →</div></button>`; return;
+    }
+    const p = state.profile, c = profileCalc();
+    box.innerHTML = `<div class="sh">What's your weight goal?</div><div class="group">${optRows(WEIGHT_GOALS, p.weightGoal, 'data-wg')}</div>
+      ${c ? `<div class="card" style="margin-top:8px"><div class="kicker">Your daily targets</div><div class="big">${commas(c.calories)} <small>kcal</small></div>
+        <div class="sub">P ${c.protein} g · C ${c.carbs} g · F ${c.fat} g</div>
+        <div class="sub" style="margin-top:4px">Maintenance is about ${commas(c.tdee)} kcal${c.deltaPct ? ` (${c.deltaPct > 0 ? '+' : ''}${c.deltaPct}%)` : ''}. Based on ${fmt(currentWeightLb())} lb, so they update when you log a new weight.</div>
+        ${c.notes.map(n => `<div class="reason">${esc(n)}</div>`).join('')}${p.auto ? '' : '<div class="reason">Automatic macros are off. Pick a goal to turn them back on.</div>'}</div>` : ''}`;
+  }
+
+  // ---- Settings: profile box
+  function profileLine() {
+    const c = profileCalc(); if (!c) return '';
+    return `Maintenance is about ${commas(c.tdee)} kcal a day. Target: ${macroSummary(c)}.` + (state.profile.auto ? '' : ' (Automatic macros are off.)');
+  }
+  function renderProfileBox() {
+    const p = state.profile, box = $('profileBox');
+    if (!hasProfile()) {
+      box.innerHTML = `<button class="card tapcard nudge" data-onb2><b>Set up your profile</b><div class="s">Tell the app your goals, body and activity and it will set your macros and suggest a plan →</div></button>`; return;
+    }
+    const sel2 = (id, list, cur) => `<select id="${id}">${list.map(o => `<option value="${o[0]}" ${String(o[0]) === String(cur) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
+    box.innerHTML = `<div class="group">
+      <label class="cr"><span class="grow">Weight goal</span>${sel2('pfGoal', WEIGHT_GOALS, p.weightGoal)}</label>
+      <label class="cr"><span class="grow">Activity level</span>${sel2('pfAct', ACTIVITY, p.activity)}</label>
+      <label class="cr"><span class="grow">Age</span><input type="number" inputmode="numeric" id="pfAge" value="${p.age}" style="max-width:80px"></label>
+      <label class="cr"><span class="grow">Sex</span>${sel2('pfSex', [['male', 'Male'], ['female', 'Female']], p.sex)}</label>
+      <div class="cr"><span class="grow">Height</span><input class="sm" type="number" inputmode="numeric" id="pfFt" value="${Math.floor(p.heightIn / 12)}" aria-label="Feet"><span>ft</span>
+        <input class="sm" type="number" inputmode="numeric" id="pfIn" value="${Math.round(p.heightIn % 12)}" aria-label="Inches"><span>in</span></div>
+      <button class="cr" id="pfWeight"><span class="grow">Weight</span><span class="sub">${fmt(currentWeightLb())} lb</span><span class="chev">›</span></button>
+      <label class="cr"><span class="grow">Training days per week</span>${sel2('pfDays', [1, 2, 3, 4, 5, 6, 7].map(n => [n, String(n)]), p.daysPerWeek)}</label>
+      <label class="cr"><span class="grow">Set macros automatically</span><input type="checkbox" id="pfAuto" ${p.auto ? 'checked' : ''}></label>
+      <div class="cr"><div class="mline" id="pfLine">${esc(profileLine())}</div></div>
+      <button class="cr" id="redoOnb"><span class="grow link">Redo setup…</span></button></div>`;
+  }
+  $('profileBox').addEventListener('change', ev => {
+    const p = state.profile; if (!p) return;
+    const id = ev.target.id;
+    if (id === 'pfGoal') { p.weightGoal = ev.target.value; p.auto = true; $('pfAuto').checked = true; }
+    else if (id === 'pfAct') p.activity = ev.target.value;
+    else if (id === 'pfSex') p.sex = ev.target.value;
+    else if (id === 'pfDays') p.daysPerWeek = Number(ev.target.value);
+    else if (id === 'pfAge') { const a = num(ev.target.value); if (a >= 13 && a <= 100) p.age = a; else { ev.target.value = p.age; toast('Age should be 13 to 100'); } }
+    else if (id === 'pfFt' || id === 'pfIn') { const h = num($('pfFt').value) * 12 + num($('pfIn').value); if (h >= 36 && h <= 96) p.heightIn = h; else { $('pfFt').value = Math.floor(p.heightIn / 12); $('pfIn').value = Math.round(p.heightIn % 12); toast('Check your height'); } }
+    else if (id === 'pfAuto') p.auto = ev.target.checked;
+    else return;
+    save(); const upd = applyAutoMacros(true);
+    $('pfLine').textContent = profileLine();
+    const g = state.goals; $('gCal').value = g.calories; $('gPro').value = g.protein; $('gCarb').value = g.carbs; $('gFat').value = g.fat;
+    if (upd) toast('Daily macros updated');
+  });
+  $('profileBox').addEventListener('click', ev => {
+    if (ev.target.closest('#pfWeight')) { openWeight(); return; }
+    if (ev.target.closest('#redoOnb')) openOnboarding();
+  });
+
+  // ---- First-run setup
+  let ob = null;
+  function openOnboarding() {
+    const p = state.profile || {}, cur = weightSummary(state.weights);
+    ob = { step: 0, d: { goals: (p.goals || []).slice(), age: p.age || '', sex: p.sex || '', ft: p.heightIn ? Math.floor(p.heightIn / 12) : '', inch: p.heightIn ? Math.round(p.heightIn % 12) : '',
+      weight: (cur && cur.current) || p.weightLb || '', activity: p.activity || '', days: p.daysPerWeek || '', weightGoal: p.weightGoal || '' } };
+    drawOnb(); open('onbSheet'); $('onbSheet').scrollTop = 0;
+  }
+  const obCalc = () => { const d = ob.d; return calcMacros({ age: num(d.age), sex: d.sex, heightIn: num(d.ft) * 12 + num(d.inch), weightLb: num(d.weight), activity: d.activity, weightGoal: d.weightGoal }); };
+  function drawOnb() {
+    const d = ob.d, st = ob.step; let body = '';
+    if (st === 0) body = `<h2 style="margin:8px 4px 4px">What are your goals?</h2><p class="lead">Pick everything that applies. This shapes your training plan.</p>
+      <div class="group">${GOAL_CHOICES.map(g => `<button class="opt ${d.goals.includes(g[0]) ? 'on' : ''}" data-og="${g[0]}"><span class="rad"></span><div class="grow"><div class="t">${esc(g[1])}</div><div class="s">${esc(g[2])}</div></div></button>`).join('')}</div>`;
+    if (st === 1) body = `<h2 style="margin:8px 4px 4px">About you</h2><p class="lead">Used only to estimate how many calories you burn. It never leaves your phone.</p>
+      <div class="group">
+        <label class="cr"><span class="grow">Age</span><input type="number" inputmode="numeric" id="oAge" value="${d.age}" placeholder="30" style="max-width:90px"></label>
+        <div class="cr"><span class="grow">Sex</span><div class="seg" style="min-width:150px"><button data-os="male" class="${d.sex === 'male' ? 'on' : ''}">Male</button><button data-os="female" class="${d.sex === 'female' ? 'on' : ''}">Female</button></div></div>
+        <div class="cr"><span class="grow">Height</span><input class="sm" type="number" inputmode="numeric" id="oFt" value="${d.ft}" placeholder="5" aria-label="Feet"><span>ft</span><input class="sm" type="number" inputmode="numeric" id="oIn" value="${d.inch}" placeholder="10" aria-label="Inches"><span>in</span></div>
+        <label class="cr"><span class="grow">Weight (lb)</span><input type="number" inputmode="decimal" id="oWt" value="${d.weight}" placeholder="180" style="max-width:100px"></label></div>`;
+    if (st === 2) body = `<h2 style="margin:8px 4px 4px">How active are you?</h2><p class="lead">Think about a normal week, including work.</p>
+      <div class="group">${optRows(ACTIVITY.map(a => [a[0], a[1], a[3]]), d.activity, 'data-oa')}</div>
+      <div class="sh">Days a week you plan to train</div>
+      <div class="seg gold">${[1, 2, 3, 4, 5, 6, 7].map(n => `<button data-od="${n}" class="${Number(d.days) === n ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    if (st === 3) {
+      const c = d.weightGoal ? obCalc() : null;
+      body = `<h2 style="margin:8px 4px 4px">What's your nutrition goal?</h2><p class="lead">Your daily calories and macros are set from this, and adjust as your weight changes.</p>
+        <div class="group">${optRows(WEIGHT_GOALS, d.weightGoal, 'data-ow')}</div>
+        ${c ? `<div class="card" style="margin-top:10px"><div class="kicker">Your daily targets</div><div class="big">${commas(c.calories)} <small>kcal</small></div>
+          <div class="sub">P ${c.protein} g · C ${c.carbs} g · F ${c.fat} g</div>
+          <div class="sub" style="margin-top:4px">Maintenance is about ${commas(c.tdee)} kcal${c.deltaPct ? ` (${c.deltaPct > 0 ? '+' : ''}${c.deltaPct}%)` : ''}. Finishing sets your daily goals to these. You can change them any time.</div>
+          ${c.notes.map(n => `<div class="reason">${esc(n)}</div>`).join('')}</div>` : ''}
+        <p class="note">These are estimates, not medical advice.</p>`;
+    }
+    $('onbBody').innerHTML = `<div class="nav"><span>${st > 0 ? '<button class="link l" id="onbBack">Back</button>' : ''}</span><h3>Set up</h3><button class="link r" id="onbSkip" style="font-weight:400">Skip</button></div>
+      <div class="prog">${[0, 1, 2, 3].map(i => `<i class="${i <= st ? 'on' : ''}"></i>`).join('')}</div>${body}
+      <button class="btn" id="onbNext" style="margin-top:18px">${st === 3 ? 'Finish' : 'Continue'}</button>`;
+  }
+  function obValid() {
+    const d = ob.d, st = ob.step;
+    if (st === 0 && !d.goals.length) { toast('Pick at least one goal'); return false; }
+    if (st === 1) {
+      const age = num(d.age), h = num(d.ft) * 12 + num(d.inch), w = num(d.weight);
+      if (!(age >= 13 && age <= 100)) { toast('Enter your age (13 to 100)'); return false; }
+      if (!d.sex) { toast('Choose male or female'); return false; }
+      if (!(h >= 36 && h <= 96)) { toast('Enter your height'); return false; }
+      if (!(w >= 50 && w <= 800)) { toast('Enter your weight in pounds'); return false; }
+    }
+    if (st === 2 && (!d.activity || !d.days)) { toast(!d.activity ? 'Pick your activity level' : 'Pick your training days'); return false; }
+    if (st === 3 && !d.weightGoal) { toast('Pick a nutrition goal'); return false; }
+    return true;
+  }
+  function finishOnb() {
+    const d = ob.d, w = num(d.weight);
+    state.profile = { done: true, auto: true, goals: d.goals, age: num(d.age), sex: d.sex, heightIn: num(d.ft) * 12 + num(d.inch), weightLb: w, activity: d.activity, daysPerWeek: Number(d.days), weightGoal: d.weightGoal, at: Date.now() };
+    const latest = weightSummary(state.weights);
+    if (!latest || latest.current !== w) state.weights.push({ id: uid(), day: dayKey(), w, t: Date.now() });
+    applyAutoMacros(true); save(); close('onbSheet'); renderAll(); toast('All set. Your macros and plan are ready.');
+  }
+  $('onbBody').addEventListener('input', ev => {
+    if (!ob) return; const d = ob.d;
+    ({ oAge: () => d.age = ev.target.value, oFt: () => d.ft = ev.target.value, oIn: () => d.inch = ev.target.value, oWt: () => d.weight = ev.target.value }[ev.target.id] || (() => {}))();
+  });
+  $('onbBody').addEventListener('click', ev => {
+    if (!ob) return; const d = ob.d, t = ev.target;
+    const og = t.closest('[data-og]');
+    if (og) { const k = og.dataset.og; d.goals = d.goals.includes(k) ? d.goals.filter(x => x !== k) : d.goals.concat(k); og.classList.toggle('on', d.goals.includes(k)); return; }
+    const os = t.closest('[data-os]'); if (os) { d.sex = os.dataset.os; document.querySelectorAll('#onbBody [data-os]').forEach(b => b.classList.toggle('on', b === os)); return; }
+    const oa = t.closest('[data-oa]'); if (oa) { d.activity = oa.dataset.oa; drawOnb(); return; }
+    const od = t.closest('[data-od]'); if (od) { d.days = Number(od.dataset.od); drawOnb(); return; }
+    const ow = t.closest('[data-ow]'); if (ow) { d.weightGoal = ow.dataset.ow; drawOnb(); return; }
+    if (t.closest('#onbBack')) { ob.step = Math.max(0, ob.step - 1); drawOnb(); $('onbSheet').scrollTop = 0; return; }
+    if (t.closest('#onbSkip')) { if (!hasProfile()) { state.profile = { skipped: true }; save(); } close('onbSheet'); renderAll(); return; }
+    if (t.closest('#onbNext')) {
+      if (!obValid()) return;
+      if (ob.step === 3) finishOnb(); else { ob.step++; drawOnb(); $('onbSheet').scrollTop = 0; }
+    }
+  });
+
+  // ---- Lifts tab: suggested plan
+  function renderPlan() {
+    const box = $('planBox'), pl = hasProfile() ? trainingPlan(state.profile) : null;
+    if (!pl) {
+      box.innerHTML = `<button class="card tapcard nudge" data-onb2 style="margin-top:6px"><b>Get a training plan</b><div class="s">Tell the app your goals and it will suggest a weekly plan →</div></button>`; return;
+    }
+    box.innerHTML = `<div class="sh">Your plan · ${esc(pl.title)}</div><div class="card">
+      <div class="sub" style="margin-bottom:10px">${esc(pl.summary)}</div>
+      <div class="group" style="background:var(--card2);margin-bottom:10px">${pl.week.map((n, i) => `<button class="cr" data-plan="${esc(n)}"><div class="grow"><div class="s" style="margin:0">Day ${i + 1}</div><div class="t">${esc(n)}</div></div><span class="link" style="font-size:15px">Start</span></button>`).join('')}</div>
+      <div class="sub">Main lifts: ${esc(pl.mainReps)} · Accessories: ${esc(pl.accessoryReps)}</div>
+      ${pl.runsPerWeek ? `<div class="sub" style="margin-top:4px">Runs: about ${pl.runsPerWeek} a week. See the Run tab.</div>` : ''}
+      ${pl.tips.map(x => `<div class="reason">• ${esc(x)}</div>`).join('')}</div>`;
+  }
+  $('planBox').addEventListener('click', ev => { const b = ev.target.closest('[data-plan]'); if (b) openWorkout(null, sel, b.dataset.plan); });
+
+  // =====================================================================
+  // RUN tab
+  // =====================================================================
+  function weekChart(weeks) {
+    const W = 340, H = 150, pl = 4, pr = 40, pt = 10, pb = 22, pw = W - pl - pr, ph = H - pt - pb;
+    const sc = niceScale(0, Math.max(2, ...weeks.map(w => w.miles)));
+    const Y = v => pt + ph - ph * v / sc.hi, slot = pw / weeks.length, bw = Math.max(6, slot * 0.6);
+    let g = '';
+    for (let i = 0; i <= sc.ticks; i++) { const v = sc.n * i, y = Y(v); g += `<line x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="#2c2c2e"/><text x="${W - pr + 6}" y="${y + 3.5}">${fmt(v)}</text>`; }
+    const bars = weeks.map((w, i) => { const x = pl + slot * i + (slot - bw) / 2, h = Math.max(0, ph * w.miles / sc.hi);
+      return `<rect x="${x.toFixed(1)}" y="${(pt + ph - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(4, bw / 2)}" fill="#e9b949" opacity="${i === weeks.length - 1 ? 1 : .6}"/>`; }).join('');
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Miles per week">${g}${bars}<text x="${pl}" y="${H - 6}">${esc(shortDate(weeks[0].start))}</text><text x="${W - pr}" y="${H - 6}" text-anchor="end">This week</text></svg>`;
+  }
+
+  function renderRun() {
+    const today = dayKey(), st = runStats(state.runs, today), ld = liftDaysPerWeek(state.items, today), sg = suggestRun(state.runs, today, ld);
+    const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    $('runSummary').innerHTML = `<div class="stats">
+      <div class="stat gold"><div class="k">This week</div><div class="v">${fmt(st.thisWeek.miles)} <small>mi</small></div><div class="d">${plural(st.thisWeek.runs, 'run')}</div></div>
+      <div class="stat"><div class="k">Weekly average</div><div class="v">${fmt(st.avgMiles)} <small>mi</small></div><div class="d">${st.weeksCounted ? 'last ' + plural(st.weeksCounted, 'week') : 'no runs yet'}</div></div>
+      <div class="stat"><div class="k">Average pace</div><div class="v" style="font-size:24px;padding-top:2px">${st.avgPace ? fmtClock(st.avgPace) : '—'} <small>/mi</small></div><div class="d">last 4 weeks</div></div>
+      <div class="stat"><div class="k">Longest run</div><div class="v">${fmt(st.longest)} <small>mi</small></div><div class="d">${plural(st.total, 'run')} logged</div></div></div>
+      <div class="card"><div class="kicker">Miles per week</div>${weekChart(st.weeks)}</div>`;
+    $('runNext').innerHTML = `<div class="card sugg"><div class="kicker">${esc(sg.title)}</div>
+      <div class="big">${fmt(sg.miles)} <small>miles</small></div>
+      ${sg.paceLow ? `<div class="sub">about ${fmtClock(sg.paceLow)} to ${fmtClock(sg.paceHigh)} per mile · ${fmtClock(sg.timeLow)} to ${fmtClock(sg.timeHigh)} total</div>` : ''}
+      ${sg.lines.map(l => `<div class="reason">• ${esc(l)}</div>`).join('')}
+      ${sg.plan.length ? `<div class="sub" style="margin-top:8px">This week: ${sg.plan.map(x => `${esc(x.label)} ${fmt(x.miles)} mi`).join(' · ')}</div>` : ''}
+      ${sg.faster ? `<div style="border-top:.5px solid #4a3b12;margin-top:12px;padding-top:10px"><div class="kicker">Or run it faster</div><div style="margin-top:2px">${fmt(sg.faster.miles)} miles at ${fmtClock(sg.faster.pace)} per mile (${fmtClock(sg.faster.secs)} total)</div></div>` : ''}
+      <div class="note" style="margin:10px 0 0">A guide built from your recent runs and how many days you lift. Change one thing at a time, and take it easy if you feel run down.</div></div>`;
+    const list = state.runs.slice().sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : (b.t || 0) - (a.t || 0));
+    $('runList').innerHTML = list.length ? `<div class="group">${list.map(r => `<button class="cr" data-run="${r.id}"><div class="grow"><div class="t">${fmt(r.miles)} mi${r.secs ? ' · ' + fmtClock(r.secs) : ''}</div><div class="s">${esc(longDate(r.day))}${r.secs ? ' · ' + fmtClock(r.secs / r.miles) + ' /mi' : ''}</div></div><span class="chev">›</span></button>`).join('')}</div>`
+      : '<div class="group"><div class="cr"><span class="s">No runs yet. Tap Log a run.</span></div></div>';
+  }
+  $('addRun').addEventListener('click', () => openRun(null, dayKey()));
+
+  // ---- run sheet: distance plus either total time or average pace; the other one fills itself in
+  let rn = null;
+  function openRun(id, day) {
+    const r = id ? state.runs.find(x => x.id === id) : null;
+    rn = { id: r ? r.id : null };
+    $('runTitle').textContent = r ? 'Edit run' : 'Log run';
+    const mm = s => Math.floor(Math.round(s) / 60), ss = s => Math.round(s) % 60;
+    $('runBody').innerHTML = `<div class="group">
+        <label class="cr"><span>Date</span><input type="date" id="rDay" value="${esc(r ? r.day : (day || dayKey()))}"></label>
+        <label class="cr"><span class="grow">Distance (miles)</span><input type="number" inputmode="decimal" step="any" id="rMi" value="${r ? fmt(r.miles) : ''}" placeholder="3.1" style="max-width:100px"></label>
+        <div class="cr"><span class="grow">Total time</span><input class="sm" type="number" inputmode="numeric" id="rTm" value="${r && r.secs ? mm(r.secs) : ''}" placeholder="min" aria-label="Minutes"><span>:</span><input class="sm" type="number" inputmode="numeric" id="rTs" value="${r && r.secs ? String(ss(r.secs)).padStart(2, '0') : ''}" placeholder="sec" aria-label="Seconds"></div>
+        <div class="cr"><span class="grow">Average pace per mile</span><input class="sm" type="number" inputmode="numeric" id="rPm" value="${r && r.secs ? mm(r.secs / r.miles) : ''}" placeholder="min" aria-label="Pace minutes"><span>:</span><input class="sm" type="number" inputmode="numeric" id="rPs" value="${r && r.secs ? String(ss(r.secs / r.miles)).padStart(2, '0') : ''}" placeholder="sec" aria-label="Pace seconds"></div></div>
+      <p class="note">Enter the distance and either your total time or your average pace (for example 9 min : 58 sec). The other one fills in by itself.</p>
+      ${r ? '<button class="btn danger" id="delRun">Delete this run</button>' : ''}`;
+    open('runSheet');
+  }
+  const setClock = (a, b, secs) => { $(a).value = Math.floor(Math.round(secs) / 60); $(b).value = String(Math.round(secs) % 60).padStart(2, '0'); };
+  $('runBody').addEventListener('input', ev => {
+    const id = ev.target.id, mi = num($('rMi').value);
+    if (id === 'rTm' || id === 'rTs') { const t = num($('rTm').value) * 60 + num($('rTs').value); if (mi > 0 && t > 0) setClock('rPm', 'rPs', t / mi); }
+    else if (id === 'rPm' || id === 'rPs') { const p = num($('rPm').value) * 60 + num($('rPs').value); if (mi > 0 && p > 0) setClock('rTm', 'rTs', p * mi); }
+    else if (id === 'rMi') {
+      const t = num($('rTm').value) * 60 + num($('rTs').value), p = num($('rPm').value) * 60 + num($('rPs').value);
+      if (mi > 0 && t > 0) setClock('rPm', 'rPs', t / mi); else if (mi > 0 && p > 0) setClock('rTm', 'rTs', p * mi);
+    }
+  });
+  $('runBody').addEventListener('click', ev => {
+    const d = ev.target.closest('#delRun');
+    if (d) armConfirm(d, 'Tap again to delete', () => { state.runs = state.runs.filter(x => x.id !== rn.id); save(); close('runSheet'); renderAll(); });
+  });
+  $('saveRun').addEventListener('click', () => {
+    const mi = num($('rMi').value), day = $('rDay').value || dayKey();
+    const t = num($('rTm').value) * 60 + num($('rTs').value), p = num($('rPm').value) * 60 + num($('rPs').value);
+    if (!(mi > 0)) { toast('Enter the distance'); return; }
+    const secs = Math.round(t > 0 ? t : p > 0 ? p * mi : 0);
+    const e = rn.id ? state.runs.find(x => x.id === rn.id) : null;
+    if (e) Object.assign(e, { day, miles: mi, secs }); else state.runs.push({ id: uid(), day, miles: mi, secs, t: Date.now() });
+    save(); close('runSheet'); sel = day; renderAll(); toast(secs ? 'Run saved · next run updated' : 'Run saved (add a time for suggestions)');
+  });
+
+  // =====================================================================
   // Tabs + render
   // =====================================================================
   function refreshNames() {
@@ -1589,7 +1905,8 @@
 
   function renderAll() {
     if (tab === 'today') renderToday();
-    if (tab === 'lifts') renderLifts();
+    if (tab === 'lifts') { renderLifts(); renderPlan(); }
+    if (tab === 'run') renderRun();
     if (tab === 'food') renderFood();
     if (tab === 'settings') renderSettings();
     refreshNames();
@@ -1615,6 +1932,7 @@
         if ((other._savedAt || 0) > (state._savedAt || 0)) {
           state = other;
           try { localStorage.setItem(KEY, raw); } catch (e) {}
+          if (isOpen('onbSheet')) close('onbSheet');
           renderAll(); toast('Restored your saved data');
         }
       } else if (state._savedAt || state.items.length || state.entries.length) {
@@ -1622,6 +1940,7 @@
       }
     } catch (e) { idbOK = false; }
     if (tab === 'settings') renderSettings();
+    if (!state.profile && !hasData()) openOnboarding();   // first time using the app
   })();
 
   // If another copy of the app saved something newer while this one was in the background, pick it up
