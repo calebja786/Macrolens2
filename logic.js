@@ -641,11 +641,189 @@ function suggestRun(runs, today, liftDays) {
     lines, plan, faster, weekTarget, runsPerWeek: rpw };
 }
 
+// ---------------------------------------------------------------------------
+// Running tools: predictions, best efforts, zones, training load, goals, insights
+// ---------------------------------------------------------------------------
+
+const MILES_5K = 3.10686;
+const RACES = [['1 mile', 1], ['5K', MILES_5K], ['10K', 6.21371], ['Half marathon', 13.1094], ['Marathon', 26.2188]];
+const riegel = (secs, fromMi, toMi) => secs * Math.pow(toMi / fromMi, 1.06);
+
+// Your best recent run (1.5+ miles, last 120 days), expressed as an equivalent 5K
+function refEffort(runs, today) {
+  let best = null;
+  (runs || []).forEach(r => {
+    const age = daysBetween(r.day, today);
+    if (!(r.miles >= 1.5 && r.secs > 0) || age > 120 || age < 0) return;
+    const t5 = riegel(r.secs, r.miles, MILES_5K);
+    if (!best || t5 < best.secs5k) best = { secs5k: t5, pace5k: t5 / MILES_5K, run: r };
+  });
+  return best;
+}
+
+function predictTimes(runs, today) {
+  const ref = refEffort(runs, today); if (!ref) return null;
+  const list = RACES.filter(r => r[0] !== '1 mile').map(([name, mi]) => {
+    const secs = riegel(ref.run.secs, ref.run.miles, mi);
+    return { name, miles: mi, secs: Math.round(secs), pace: secs / mi, rough: mi > ref.run.miles * 4 };
+  });
+  return { basis: ref.run, pace5k: ref.pace5k, list };
+}
+
+// Pace zones (seconds per mile) built from your 5K-equivalent pace. fast = quicker edge, slow = slower edge.
+const ZONE_DEFS = [
+  [1, 'Recovery', 'Very easy', 1.30, null], [2, 'Easy', 'Chatty, builds endurance', 1.16, 1.30], [3, 'Tempo', 'Comfortably hard', 1.08, 1.16],
+  [4, 'Threshold', 'Hard, sustainable', 1.02, 1.08], [5, 'Interval', 'Very hard, short bursts', null, 1.02]];
+function paceZones(p5) {
+  return ZONE_DEFS.map(([z, name, desc, slowMul, fastMul]) => ({ z, name, desc,
+    slow: z === 1 ? null : Math.round(p5 * ({ 2: 1.30, 3: 1.16, 4: 1.08, 5: 1.02 }[z])),
+    fast: z === 5 ? null : Math.round(p5 * ({ 1: 1.30, 2: 1.16, 3: 1.08, 4: 1.02 }[z])) }));
+}
+function zoneOfPace(pace, p5) {
+  const x = pace / p5;
+  return x >= 1.30 ? 1 : x >= 1.16 ? 2 : x >= 1.08 ? 3 : x >= 1.02 ? 4 : 5;
+}
+function hrZones(age) {
+  if (!(age > 0)) return null;
+  const max = 220 - age;
+  return { max, zones: [[1, 'Recovery', .5, .6], [2, 'Easy', .6, .7], [3, 'Tempo', .7, .8], [4, 'Threshold', .8, .9], [5, 'Interval', .9, 1]]
+    .map(([z, name, a, b]) => ({ z, name, lo: Math.round(max * a), hi: Math.round(max * b) })) };
+}
+
+// Effort points: running counts by minutes and intensity, lifting by hard sets
+const ZONE_POINTS = { 1: 0.6, 2: 1, 3: 1.5, 4: 2.2, 5: 3 };
+const runPoints = (run, p5) => (run.secs > 0 && run.miles > 0) ? run.secs / 60 * ZONE_POINTS[p5 ? zoneOfPace(run.secs / run.miles, p5) : 2] : 0;
+
+function activityWeeks(runs, items, today, n, p5) {
+  const sessions = groupSessions(items).filter(s => s.logged), out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const wk = weekOf(addDays(today, -7 * i)), start = wk[0], end = wk[6];
+    const rs = (runs || []).filter(r => r.day >= start && r.day <= end);
+    const ss = sessions.filter(s => s.day >= start && s.day <= end);
+    let sets = 0, volume = 0;
+    ss.forEach(s => s.items.forEach(it => { workingSets(it.log && it.log.sets).forEach(x => { sets++; volume += x.w * x.r; }); }));
+    const runPts = rs.reduce((t, r) => t + runPoints(r, p5), 0), liftPts = sets * 3.5;
+    out.push({ start, end, miles: Math.round(rs.reduce((t, r) => t + (r.miles || 0), 0) * 100) / 100, secs: rs.reduce((t, r) => t + (r.secs || 0), 0),
+      runs: rs.length, lifts: ss.length, sets, volume: Math.round(volume), runPts: Math.round(runPts), liftPts: Math.round(liftPts), points: Math.round(runPts + liftPts) });
+  }
+  return out;
+}
+
+// Compare last full week's effort with the 4 weeks before it
+function loadStatus(weeks) {
+  const n = weeks.length, last = weeks[n - 2];
+  const first = weeks.findIndex(w => w.points > 0);
+  const typicalWin = weeks.slice(Math.max(0, n - 5, first < 0 ? n : first), n - 1).filter((w, i, a) => true);
+  const typical = typicalWin.length ? typicalWin.reduce((t, w) => t + w.points, 0) / typicalWin.length : 0;
+  const priorWin = weeks.slice(Math.max(0, n - 6, first < 0 ? n : first), n - 2);
+  const prior = priorWin.length ? priorWin.reduce((t, w) => t + w.points, 0) / priorWin.length : 0;
+  const out = { typical: Math.round(typical), band: typical > 0 ? [Math.round(typical * 0.85), Math.round(typical * 1.15)] : null, thisWeek: weeks[n - 1].points, lastWeek: last ? last.points : 0, ratio: null, status: 'new',
+    message: 'Keep logging for a few weeks and this will show how your effort compares.' };
+  if (!(prior > 0) || !last) return out;
+  const ratio = last.points / prior; out.ratio = Math.round(ratio * 100) / 100;
+  if (ratio < 0.75) { out.status = 'easing'; out.message = 'Last week was lighter than usual. Fine for recovery; ease back in if you want to build.'; }
+  else if (ratio <= 1.15) { out.status = 'steady'; out.message = 'Last week was right in your usual range. Good consistency.'; }
+  else if (ratio <= 1.4) { out.status = 'building'; out.message = 'You stepped up your effort last week. A good push, just do not stack more on top of it.'; }
+  else { out.status = 'high'; out.message = 'Big jump in effort last week. Take it a little easier this week to avoid burnout.'; }
+  return out;
+}
+
+// Fastest run at each standard distance (runs within 3% under to 12% over the distance)
+function bestEfforts(runs) {
+  return RACES.map(([name, mi]) => {
+    const c = (runs || []).filter(r => r.secs > 0 && r.miles >= mi * 0.97 && r.miles <= mi * 1.12);
+    c.sort((a, b) => a.secs / a.miles - b.secs / b.miles);
+    return { name, miles: mi, run: c[0] || null };
+  });
+}
+
+// Records a new run would set, compared with the runs already logged
+function prsFor(run, existing) {
+  const others = (existing || []).filter(r => r.id !== run.id && r.miles > 0);
+  if (!others.length) return [];
+  const out = [];
+  if (run.miles > Math.max(...others.map(r => r.miles))) out.push('longest run');
+  if (run.secs > 0) RACES.forEach(([name, mi]) => {
+    if (!(run.miles >= mi * 0.97 && run.miles <= mi * 1.12)) return;
+    const inB = others.filter(r => r.secs > 0 && r.miles >= mi * 0.97 && r.miles <= mi * 1.12);
+    if (inB.length && run.secs / run.miles < Math.min(...inB.map(r => r.secs / r.miles))) out.push('fastest ' + name);
+  });
+  return out;
+}
+
+// ---- custom goals: { metric: 'miles'|'runs'|'minutes'|'lifts', period: 'week'|'month'|'year', target }
+function periodRange(period, today) {
+  if (period === 'week') { const w = weekOf(today); return [w[0], w[6]]; }
+  const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
+  if (period === 'month') return [today.slice(0, 8) + '01', fmtDay(new Date(y, m, 0, 12))];
+  return [y + '-01-01', y + '-12-31'];
+}
+function goalProgress(g, runs, items, today) {
+  const [a, b] = periodRange(g.period, today), target = Number(g.target) || 0;
+  const rs = (runs || []).filter(r => r.day >= a && r.day <= b);
+  let value = 0;
+  if (g.metric === 'miles') value = rs.reduce((t, r) => t + (r.miles || 0), 0);
+  else if (g.metric === 'runs') value = rs.length;
+  else if (g.metric === 'minutes') value = rs.reduce((t, r) => t + (r.secs || 0), 0) / 60;
+  else if (g.metric === 'lifts') value = groupSessions(items).filter(s => s.logged && s.day >= a && s.day <= b).length;
+  value = Math.round(value * 10) / 10;
+  const daysLeft = Math.max(0, daysBetween(today, b));
+  const frac = (daysBetween(a, today) + 1) / (daysBetween(a, b) + 1);
+  const pace = target > 0 ? value / (target * frac) : 0;
+  return { value, target, pct: target > 0 ? Math.min(1, value / target) : 0, remaining: Math.max(0, Math.round((target - value) * 10) / 10), daysLeft,
+    status: value >= target && target > 0 ? 'done' : pace >= 1.05 ? 'ahead' : pace >= 0.85 ? 'ontrack' : 'behind', start: a, end: b };
+}
+
+// Plain-language observations from your running (rule based, no AI)
+function runInsights(runs, items, today) {
+  const out = [], rs = (runs || []).filter(r => r.miles > 0);
+  if (!rs.length) return out;
+  const wk = runWeeks(rs, today, 9), last = wk[7], prev = wk[6];
+  if (last.miles > 0 && prev.miles > 0) {
+    const ch = Math.round((last.miles / prev.miles - 1) * 100);
+    if (Math.abs(ch) >= 15) out.push('Your mileage was ' + (ch > 0 ? 'up ' : 'down ') + Math.abs(ch) + '% last week (' + round1(last.miles) + ' vs ' + round1(prev.miles) + ' miles).');
+  }
+  const timed = rs.filter(r => r.secs > 0);
+  const pace = a => { const t = a.reduce((s, r) => s + r.secs, 0), m = a.reduce((s, r) => s + r.miles, 0); return m > 0 ? t / m : null; };
+  const recent = timed.filter(r => daysBetween(r.day, today) >= 0 && daysBetween(r.day, today) < 28), before = timed.filter(r => daysBetween(r.day, today) >= 28 && daysBetween(r.day, today) < 56);
+  if (recent.length >= 2 && before.length >= 2) {
+    const d = Math.round(pace(before) - pace(recent));
+    if (Math.abs(d) >= 5) out.push('Your average pace is ' + Math.abs(d) + ' seconds per mile ' + (d > 0 ? 'faster' : 'slower') + ' than the 4 weeks before.');
+  }
+  let streak = 0;
+  for (let i = wk.length - 1; i >= 0; i--) { if (wk[i].runs > 0) streak++; else if (i === wk.length - 1) continue; else break; }
+  if (streak >= 3) out.push('You have run ' + streak + ' weeks in a row. Consistency is what builds fitness.');
+  const longest = rs.reduce((a, r) => r.miles > a.miles ? r : a, rs[0]);
+  if (rs.length >= 3 && daysBetween(longest.day, today) >= 0 && daysBetween(longest.day, today) <= 14) out.push('Your longest run so far (' + round1(longest.miles) + ' miles) was in the last two weeks.');
+  const lw = activityWeeks(rs, items, today, 2, null);
+  if (lw[0].lifts + lw[0].runs >= 6) out.push('You trained ' + (lw[0].lifts + lw[0].runs) + ' times last week. Make sure at least one day is truly easy.');
+  return out.slice(0, 4);
+}
+
+// This week's runs, spread out like a coach would (long run, easy run, tempo)
+function weeklyWorkouts(runs, today, liftDays) {
+  const sg = suggestRun(runs, today, liftDays);
+  if (sg.kind === 'start') return [{ title: 'Easy start', miles: 1.5, paceLow: null, paceHigh: null, desc: 'Run or walk at a pace where you could talk. Do it 2 or 3 times this week.' }];
+  const ref = refEffort(runs, today), z = ref ? paceZones(ref.pace5k) : null;
+  const easy = z ? [z[1].fast, z[1].slow] : [sg.paceHigh, sg.paceHigh + 30];
+  const tempo = z ? [z[2].fast, z[2].slow] : [sg.paceLow - 20, sg.paceLow - 5];
+  const n = sg.runsPerWeek, out = [];
+  if (n === 1) return [{ title: sg.title === 'Go a little farther' ? 'Long run' : sg.title, miles: sg.miles, paceLow: sg.paceLow, paceHigh: sg.paceHigh, desc: sg.lines[0] }];
+  out.push({ title: 'Long run', miles: sg.plan[0].miles, paceLow: sg.paceLow, paceHigh: sg.paceHigh, desc: 'The longest run of your week. Stay relaxed.' });
+  sg.plan.slice(1).forEach((p, i) => {
+    if (i === 0 && n >= 3 && liftDays < 5) {
+      const mins = Math.round(p.miles * ((tempo[0] + tempo[1]) / 2) / 60), block = Math.max(10, Math.min(25, Math.round(mins * 0.4)));
+      out.push({ title: 'Tempo run', miles: p.miles, paceLow: tempo[0], paceHigh: tempo[1], desc: 'Easy warm-up, then ' + block + ' minutes at tempo pace, then easy cool-down.' });
+    } else out.push({ title: 'Easy run', miles: p.miles, paceLow: easy[0], paceHigh: easy[1], desc: 'Keep it conversational. Easy days make hard days work.' });
+  });
+  return out;
+}
+
 if (typeof module !== 'undefined') module.exports = {
   ratingFor, parseOFF,
   daysBetween, addDays, weekOf, monthMatrix, fmtDay,
   e1rm, topSet, volumeOf, keyOf, historyFor, suggestNext, liftSeries,
   rangeStart, filterRange, liftSummary, dayTotals, foodDaily,
   groupSessions, majorLiftOf, majorHistory, MAJOR_LABEL, accessoriesFor, ACCESSORIES, DEFAULT_MAJOR, equivWeight, goalSeries, slopePerDay, majorProgress,
-  parseFDC, parseFDCPortions, ACTIVITY, WEIGHT_GOALS, bmrOf, calcMacros, trainingPlan, fmtClock, round1, runWeeks, runStats, liftDaysPerWeek, suggestRun, weightSeries, weightSummary, MEALS, mealForHour, entriesByMeal, mealKcal, lastDayWithMeal
+  parseFDC, parseFDCPortions, ACTIVITY, WEIGHT_GOALS, bmrOf, calcMacros, trainingPlan, fmtClock, round1, runWeeks, runStats, liftDaysPerWeek, suggestRun, MILES_5K, RACES, riegel, refEffort, predictTimes, paceZones, zoneOfPace, hrZones, runPoints, activityWeeks, loadStatus, bestEfforts, prsFor, periodRange, goalProgress, runInsights, weeklyWorkouts, weightSeries, weightSummary, MEALS, mealForHour, entriesByMeal, mealKcal, lastDayWithMeal
 };

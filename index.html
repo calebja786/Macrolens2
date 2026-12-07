@@ -151,6 +151,8 @@
   .sugg .big { color:var(--gold); }
   .reason { font-size:14px; margin:4px 0; color:var(--sub); }
   .badge { width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:18px; border:3px solid; flex:none; }
+  .pill { font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; flex:none; margin-left:8px; }
+  .pill.g { color:var(--green); background:#32d74b22; } .pill.o { color:var(--orange); background:#ff9f0a22; } .pill.r { color:var(--red); background:#ff453a22; }
   .badge.big { width:72px; height:72px; font-size:32px; border-width:5px; }
   .badge.g { color:var(--green); border-color:var(--green); background:#32d74b22; }
   .badge.o { color:var(--orange); border-color:var(--orange); background:#ff9f0a22; }
@@ -234,6 +236,9 @@
   <div class="shr"><div class="sh">Progress</div></div>
   <div id="progress"></div>
 
+  <div class="shr"><div class="sh">Goals</div><button class="link" data-addgoal>+ Goal</button></div>
+  <div id="goalsToday"></div>
+
   <div class="shr"><div class="sh">Nutrition</div></div>
   <button class="card tapcard" id="nutCard"></button>
 </main>
@@ -253,9 +258,24 @@
 <main class="tab" id="tab-run">
   <header class="lt"><div class="kicker">Cardio log</div><h1 class="title">Run</h1><i class="goldbar"></i></header>
   <div id="runSummary"></div>
+  <div class="sh">Weekly progress</div>
+  <div id="runWeekly"></div>
+  <div class="sh">Training load</div>
+  <div id="runLoad"></div>
+  <div id="runInsights"></div>
   <div class="sh">Next run</div>
   <div id="runNext"></div>
   <button class="btn" id="addRun" style="margin-top:12px">+ Log a run</button>
+  <div class="sh">This week's workouts</div>
+  <div id="runWorkouts"></div>
+  <div class="shr"><div class="sh">Goals</div><button class="link" data-addgoal>+ Goal</button></div>
+  <div id="goalsRun"></div>
+  <div class="sh">Predicted finish times</div>
+  <div id="runPredict"></div>
+  <div class="sh">Best efforts</div>
+  <div id="runBest"></div>
+  <div class="sh">Training zones</div>
+  <div id="runZones"></div>
   <div class="sh">History</div>
   <div id="runList"></div>
 </main>
@@ -391,6 +411,11 @@
   <div id="runBody"></div>
 </div></div>
 
+<div class="sheet" id="goalSheet"><div class="inner">
+  <div class="nav"><button class="link l" data-close="goalSheet">Cancel</button><h3 id="goalTitle">New goal</h3><button class="link r" id="saveGoal">Save</button></div>
+  <div id="goalBody"></div>
+</div></div>
+
 <div class="sheet" id="onbSheet"><div class="inner" id="onbBody"></div></div>
 
 <div class="toast" id="toast"></div>
@@ -409,7 +434,7 @@
   const defaultMajor = () => DEFAULT_MAJOR.map((name, i) => ({ id:'m' + (i + 1), name, goal:'', reps:1 }));
   const defaults = () => ({
     goals: { calories:2200, protein:150, carbs:230, fat:70 },
-    entries: [], items: [], weights: [], major: defaultMajor(), myFoods: [], meals: [], runs: [], profile: null,
+    entries: [], items: [], weights: [], major: defaultMajor(), myFoods: [], meals: [], runs: [], pgoals: [], profile: null,
     settings: { increment:5, increments:{} },
     lastBackup: 0, _savedAt: 0
   });
@@ -418,7 +443,7 @@
     s.goals = Object.assign(defaults().goals, s.goals || {});
     s.settings = Object.assign({ increment:5, increments:{} }, s.settings || {});
     if (!s.settings.increments || typeof s.settings.increments !== 'object') s.settings.increments = {};
-    ['entries', 'items', 'weights', 'myFoods', 'meals', 'runs'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
+    ['entries', 'items', 'weights', 'myFoods', 'meals', 'runs', 'pgoals'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
     if (!Array.isArray(s.major)) s.major = defaultMajor();
     s.major = s.major.filter(m => m && typeof m === 'object').map((m, i) => ({
       id: m.id || 'm' + i + Math.random().toString(36).slice(2, 6), name: String(m.name || ''),
@@ -588,6 +613,7 @@
       + (!sessions.length && !dayRuns.length ? '<div class="group"><div class="cr"><span class="s">Nothing planned. Tap + Workout or + Run to plan or log one.</span></div></div>' : '');
 
     renderProgress();
+    $('goalsToday').innerHTML = goalsHTML();
 
     const t = dayTotals(state.entries, sel), g = state.goals;
     const circ = 2 * Math.PI * 44, pct = Math.min(1, g.calories > 0 ? t.calories / g.calories : 0);
@@ -1527,6 +1553,7 @@
       state.meals = mergeBy(state.meals, incoming.meals);
       if (Array.isArray(rawIn.major)) state.major = incoming.major;
       state.runs = mergeBy(state.runs, incoming.runs);
+      state.pgoals = mergeBy(state.pgoals, incoming.pgoals);
       if (rawIn.profile) state.profile = incoming.profile;
       state.goals = incoming.goals; state.settings = incoming.settings;
       save(); renderAll(); toast(`Restored ${incoming.items.length} lifts and ${incoming.entries.length} foods`);
@@ -1827,8 +1854,7 @@
       <div class="stat gold"><div class="k">This week</div><div class="v">${fmt(st.thisWeek.miles)} <small>mi</small></div><div class="d">${plural(st.thisWeek.runs, 'run')}</div></div>
       <div class="stat"><div class="k">Weekly average</div><div class="v">${fmt(st.avgMiles)} <small>mi</small></div><div class="d">${st.weeksCounted ? 'last ' + plural(st.weeksCounted, 'week') : 'no runs yet'}</div></div>
       <div class="stat"><div class="k">Average pace</div><div class="v" style="font-size:24px;padding-top:2px">${st.avgPace ? fmtClock(st.avgPace) : '—'} <small>/mi</small></div><div class="d">last 4 weeks</div></div>
-      <div class="stat"><div class="k">Longest run</div><div class="v">${fmt(st.longest)} <small>mi</small></div><div class="d">${plural(st.total, 'run')} logged</div></div></div>
-      <div class="card"><div class="kicker">Miles per week</div>${weekChart(st.weeks)}</div>`;
+      <div class="stat"><div class="k">Longest run</div><div class="v">${fmt(st.longest)} <small>mi</small></div><div class="d">${plural(st.total, 'run')} logged</div></div></div>`;
     $('runNext').innerHTML = `<div class="card sugg"><div class="kicker">${esc(sg.title)}</div>
       <div class="big">${fmt(sg.miles)} <small>miles</small></div>
       ${sg.paceLow ? `<div class="sub">about ${fmtClock(sg.paceLow)} to ${fmtClock(sg.paceHigh)} per mile · ${fmtClock(sg.timeLow)} to ${fmtClock(sg.timeHigh)} total</div>` : ''}
@@ -1836,10 +1862,114 @@
       ${sg.plan.length ? `<div class="sub" style="margin-top:8px">This week: ${sg.plan.map(x => `${esc(x.label)} ${fmt(x.miles)} mi`).join(' · ')}</div>` : ''}
       ${sg.faster ? `<div style="border-top:.5px solid #4a3b12;margin-top:12px;padding-top:10px"><div class="kicker">Or run it faster</div><div style="margin-top:2px">${fmt(sg.faster.miles)} miles at ${fmtClock(sg.faster.pace)} per mile (${fmtClock(sg.faster.secs)} total)</div></div>` : ''}
       <div class="note" style="margin:10px 0 0">A guide built from your recent runs and how many days you lift. Change one thing at a time, and take it easy if you feel run down.</div></div>`;
+    renderRunExtras(today, ld);
     const list = state.runs.slice().sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : (b.t || 0) - (a.t || 0));
     $('runList').innerHTML = list.length ? `<div class="group">${list.map(r => `<button class="cr" data-run="${r.id}"><div class="grow"><div class="t">${fmt(r.miles)} mi${r.secs ? ' · ' + fmtClock(r.secs) : ''}</div><div class="s">${esc(longDate(r.day))}${r.secs ? ' · ' + fmtClock(r.secs / r.miles) + ' /mi' : ''}</div></div><span class="chev">›</span></button>`).join('')}</div>`
       : '<div class="group"><div class="cr"><span class="s">No runs yet. Tap Log a run.</span></div></div>';
   }
+  // ---- Strava-style tools
+  const rv = { metric: 'miles' };
+  const RV = { miles: 'Miles', time: 'Time', volume: 'Volume', sessions: 'Sessions' };
+  const LIFT_COLOR = '#8e8e93';
+  function stackChart(weeks, metric) {
+    const val = w => metric === 'miles' ? [w.miles, 0] : metric === 'time' ? [w.secs / 60, 0] : metric === 'volume' ? [0, w.volume] : [w.runs, w.lifts];
+    const W = 340, H = 150, pl = 4, pr = 40, pt = 10, pb = 22, pw = W - pl - pr, ph = H - pt - pb;
+    const tot = weeks.map(w => val(w)[0] + val(w)[1]), sc = niceScale(0, Math.max(metric === 'sessions' ? 4 : 2, ...tot));
+    const Y = v => pt + ph - ph * v / sc.hi, slot = pw / weeks.length, bw = Math.max(6, slot * 0.6);
+    let g = '';
+    for (let i = 0; i <= sc.ticks; i++) { const v = sc.n * i, y = Y(v); g += `<line x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="#2c2c2e"/><text x="${W - pr + 6}" y="${y + 3.5}">${metric === 'volume' && v >= 1000 ? fmt(v / 1000) + 'k' : fmt(v)}</text>`; }
+    const bars = weeks.map((w, i) => { const [a, b] = val(w), x = pl + slot * i + (slot - bw) / 2, ha = ph * a / sc.hi, hb = ph * b / sc.hi, op = i === weeks.length - 1 ? 1 : .65;
+      return `<rect x="${x.toFixed(1)}" y="${(pt + ph - ha).toFixed(1)}" width="${bw.toFixed(1)}" height="${ha.toFixed(1)}" fill="#e9b949" opacity="${op}"/><rect x="${x.toFixed(1)}" y="${(pt + ph - ha - hb).toFixed(1)}" width="${bw.toFixed(1)}" height="${hb.toFixed(1)}" fill="${LIFT_COLOR}" opacity="${op}"/>`; }).join('');
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${RV[metric]} per week">${g}${bars}<text x="${pl}" y="${H - 6}">${esc(shortDate(weeks[0].start))}</text><text x="${W - pr}" y="${H - 6}" text-anchor="end">This week</text></svg>`;
+  }
+  const GM = { miles: ['Miles run', 'mi'], runs: ['Runs', 'runs'], minutes: ['Minutes running', 'min'], lifts: ['Lift sessions', 'sessions'] };
+  const GP = { week: 'this week', month: 'this month', year: 'this year' };
+  const GS = { done: ['Done', 'g'], ahead: ['Ahead', 'g'], ontrack: ['On track', 'g'], behind: ['Behind', 'o'] };
+  function goalsHTML() {
+    const today = dayKey();
+    if (!state.pgoals.length) return '<div class="group"><div class="cr"><span class="s">No goals yet. Tap + Goal to set a weekly, monthly or yearly target.</span></div></div>';
+    return '<div class="group">' + state.pgoals.map(g => {
+      const p = goalProgress(g, state.runs, state.items, today), st = GS[p.status];
+      return `<button class="cr" data-goal="${g.id}" style="display:block;width:100%;text-align:left"><div style="display:flex;align-items:center"><div class="grow"><div class="t">${esc(GM[g.metric][0])} ${GP[g.period]}</div><div class="s" style="white-space:normal">${fmt(p.value)} of ${fmt(p.target)} ${GM[g.metric][1]}${p.status === 'done' ? '' : ' · ' + fmt(p.remaining) + ' to go'} · ${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'} left</div></div><span class="pill ${st[1]}">${st[0]}</span></div>
+        <div class="bar"><i style="width:${Math.round(p.pct * 100)}%;background:${p.status === 'behind' ? '#ff9f0a' : 'var(--gold)'}"></i></div></button>`; }).join('') + '</div>';
+  }
+  const zoneRow = (name, a, b) => `<div class="cr"><span class="grow">${name}</span><span>${a}</span></div>`;
+  function renderRunExtras(today, ld) {
+    const ref = refEffort(state.runs, today), p5 = ref ? ref.pace5k : null;
+    const weeks = activityWeeks(state.runs, state.items, today, 8, p5);
+    $('runWeekly').innerHTML = `<div class="card"><div class="seg gold" id="rvSeg">${Object.entries(RV).map(([k, v]) => `<button data-rv="${k}" class="${rv.metric === k ? 'on' : ''}">${v}</button>`).join('')}</div>
+      <div style="margin-top:8px">${stackChart(weeks, rv.metric)}</div>
+      <div class="sub" style="margin-top:4px"><span style="color:var(--gold)">●</span> Running${rv.metric === 'miles' || rv.metric === 'time' ? '' : ` &nbsp; <span style="color:${LIFT_COLOR}">●</span> Lifting`}</div></div>`;
+    // training load
+    const ls = loadStatus(weeks), maxP = Math.max(1, ...weeks.map(w => w.points));
+    const lab = { new: 'Getting started', easing: 'Lighter week', steady: 'Steady', building: 'Building', high: 'High effort' }[ls.status], cls = { new: 'g', easing: 'g', steady: 'g', building: 'o', high: 'r' }[ls.status];
+    $('runLoad').innerHTML = `<div class="card"><div style="display:flex;align-items:center"><div class="grow"><div class="kicker">Weekly effort</div><div class="big">${ls.lastWeek} <small>last week</small></div></div><span class="pill ${cls}">${lab}</span></div>
+      <div class="sub">${ls.thisWeek} so far this week${ls.band ? ` · your usual range is ${ls.band[0]} to ${ls.band[1]}` : ''}</div>
+      <div style="display:flex;gap:4px;align-items:flex-end;height:56px;margin:10px 0 4px">${weeks.map((w, i) => { const hr = 56 * w.runPts / maxP, hl = 56 * w.liftPts / maxP; return `<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:56px;opacity:${i === weeks.length - 1 ? 1 : .65}"><div style="height:${hl.toFixed(1)}px;background:${LIFT_COLOR}"></div><div style="height:${hr.toFixed(1)}px;background:#e9b949"></div></div>`; }).join('')}</div>
+      <div class="reason">${esc(ls.message)}</div>
+      <div class="note" style="margin:8px 0 0">Effort counts running time by how hard you ran, plus each working set you lift. It is a simple guide, not a medical measure.</div></div>`;
+    const ins = runInsights(state.runs, state.items, today);
+    $('runInsights').innerHTML = ins.length ? `<div class="sh">Insights</div><div class="card">${ins.map(t => `<div class="reason" style="margin:0 0 6px">• ${esc(t)}</div>`).join('')}</div>` : '';
+    // workouts
+    const wk = weeklyWorkouts(state.runs, today, ld);
+    $('runWorkouts').innerHTML = '<div class="group">' + wk.map(w => `<div class="cr" style="display:block"><div class="t">${esc(w.title)} · ${fmt(w.miles)} mi</div><div class="s">${w.paceLow ? fmtClock(w.paceLow) + ' to ' + fmtClock(w.paceHigh) + ' per mile · ' : ''}${esc(w.desc)}</div></div>`).join('') + '</div>';
+    $('goalsRun').innerHTML = goalsHTML();
+    // predictions
+    const pr = predictTimes(state.runs, today);
+    $('runPredict').innerHTML = pr ? `<div class="card"><div class="group" style="background:var(--card2)">${pr.list.map(x => `<div class="cr"><span class="grow">${x.name}${x.rough ? ' <span class="s">(rough)</span>' : ''}</span><span class="t">${fmtClock(x.secs)}</span><span class="s" style="min-width:70px;text-align:right">${fmtClock(x.pace)} /mi</span></div>`).join('')}</div>
+      <div class="note" style="margin:8px 0 0">Based on your ${fmt(pr.basis.miles)} mile run on ${esc(shortDate(pr.basis.day))}. Estimates for much longer distances are rough and assume you train for them.</div></div>`
+      : '<div class="group"><div class="cr"><span class="s">Log a run of 1.5 miles or more with a time to see predictions.</span></div></div>';
+    // best efforts
+    const be = bestEfforts(state.runs), rs = state.runs.filter(r => r.miles > 0), timed = rs.filter(r => r.secs > 0);
+    const fast = timed.length ? timed.reduce((a, r) => r.secs / r.miles < a.secs / a.miles ? r : a) : null;
+    const long = rs.length ? rs.reduce((a, r) => r.miles > a.miles ? r : a) : null;
+    const wkBest = weeks.reduce((a, w) => w.miles > a.miles ? w : a, weeks[0]);
+    $('runBest').innerHTML = '<div class="group">' + be.map(b => `<div class="cr"><span class="grow">${b.name}</span>${b.run ? `<span class="t">${fmtClock(b.run.secs)}</span><span class="s" style="min-width:76px;text-align:right">${esc(shortDate(b.run.day))}</span>` : '<span class="s">—</span>'}</div>`).join('')
+      + `<div class="cr"><span class="grow">Longest run</span>${long ? `<span class="t">${fmt(long.miles)} mi</span><span class="s" style="min-width:76px;text-align:right">${esc(shortDate(long.day))}</span>` : '<span class="s">—</span>'}</div>`
+      + `<div class="cr"><span class="grow">Fastest pace</span>${fast ? `<span class="t">${fmtClock(fast.secs / fast.miles)} /mi</span><span class="s" style="min-width:76px;text-align:right">${esc(shortDate(fast.day))}</span>` : '<span class="s">—</span>'}</div>`
+      + `<div class="cr"><span class="grow">Best week (last 8)</span>${wkBest.miles > 0 ? `<span class="t">${fmt(wkBest.miles)} mi</span><span class="s" style="min-width:76px;text-align:right">${esc(shortDate(wkBest.start))}</span>` : '<span class="s">—</span>'}</div></div>`;
+    // zones
+    const age = state.profile && state.profile.age, hz = hrZones(age);
+    const pz = p5 ? paceZones(p5) : null;
+    $('runZones').innerHTML = `<div class="card">${pz ? `<div class="kicker">Pace zones (per mile)</div><div class="group" style="background:var(--card2);margin:6px 0 10px">${pz.map(z => `<div class="cr"><span class="grow"><span class="t">Zone ${z.z} · ${z.name}</span><div class="s">${z.desc}</div></span><span class="t">${z.z === 1 ? fmtClock(z.fast) + ' or slower' : z.z === 5 ? fmtClock(z.slow) + ' or faster' : fmtClock(z.fast) + ' to ' + fmtClock(z.slow)}</span></div>`).join('')}</div>` : '<div class="sub">Log a run with a time to see your pace zones.</div>'}
+      ${hz ? `<div class="kicker">Heart rate zones (max about ${hz.max} bpm)</div><div class="group" style="background:var(--card2);margin-top:6px">${hz.zones.map(z => `<div class="cr"><span class="grow t">Zone ${z.z} · ${z.name}</span><span class="t">${z.lo} to ${z.hi} bpm</span></div>`).join('')}</div>` : '<div class="sub" style="margin-top:8px">Add your age in Settings to see heart rate zones.</div>'}
+      <div class="note" style="margin:8px 0 0">Zones come from your best recent run. Heart rate zones use 220 minus your age, which is only an estimate.</div></div>`;
+  }
+  document.addEventListener('click', ev => {
+    const sg = ev.target.closest('[data-rv]'); if (sg) { rv.metric = sg.dataset.rv; renderRun(); return; }
+    if (ev.target.closest('[data-addgoal]')) { openGoal(null); return; }
+    const g = ev.target.closest('[data-goal]'); if (g) openGoal(g.dataset.goal);
+  });
+
+  // ---- goal sheet
+  let gl = null;
+  function openGoal(id) {
+    const g = id ? state.pgoals.find(x => x.id === id) : null;
+    gl = { id: g ? g.id : null, metric: g ? g.metric : 'miles', period: g ? g.period : 'week' };
+    $('goalTitle').textContent = g ? 'Edit goal' : 'New goal';
+    drawGoal(g ? g.target : '');
+    open('goalSheet');
+  }
+  function drawGoal(target) {
+    $('goalBody').innerHTML = `<div class="sh" style="margin-top:6px">Track</div><div class="seg" id="gMetric">${Object.entries(GM).map(([k, v]) => `<button data-gm="${k}" class="${gl.metric === k ? 'on' : ''}">${v[0]}</button>`).join('')}</div>
+      <div class="sh">Over</div><div class="seg" id="gPeriod">${['week', 'month', 'year'].map(k => `<button data-gp="${k}" class="${gl.period === k ? 'on' : ''}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>
+      <div class="group" style="margin-top:14px"><label class="cr"><span class="grow">Target (${GM[gl.metric][1]})</span><input type="number" inputmode="decimal" step="any" id="gTarget" value="${esc(String(target))}" placeholder="10" style="max-width:100px"></label></div>
+      ${gl.id ? '<button class="btn danger" id="delGoal">Delete this goal</button>' : ''}`;
+  }
+  $('goalBody').addEventListener('click', ev => {
+    const t = $('gTarget') ? $('gTarget').value : '';
+    const m = ev.target.closest('[data-gm]'); if (m) { gl.metric = m.dataset.gm; drawGoal(t); return; }
+    const p = ev.target.closest('[data-gp]'); if (p) { gl.period = p.dataset.gp; drawGoal(t); return; }
+    const d = ev.target.closest('#delGoal');
+    if (d) armConfirm(d, 'Tap again to delete', () => { state.pgoals = state.pgoals.filter(x => x.id !== gl.id); save(); close('goalSheet'); renderAll(); });
+  });
+  $('saveGoal').addEventListener('click', () => {
+    const target = num($('gTarget').value); if (!(target > 0)) { toast('Enter a target'); return; }
+    const e = gl.id ? state.pgoals.find(x => x.id === gl.id) : null;
+    if (e) Object.assign(e, { metric: gl.metric, period: gl.period, target }); else state.pgoals.push({ id: uid(), metric: gl.metric, period: gl.period, target });
+    save(); close('goalSheet'); renderAll(); toast('Goal saved');
+  });
+
   $('addRun').addEventListener('click', () => openRun(null, dayKey()));
 
   // ---- run sheet: distance plus either total time or average pace; the other one fills itself in
@@ -1878,8 +2008,11 @@
     if (!(mi > 0)) { toast('Enter the distance'); return; }
     const secs = Math.round(t > 0 ? t : p > 0 ? p * mi : 0);
     const e = rn.id ? state.runs.find(x => x.id === rn.id) : null;
-    if (e) Object.assign(e, { day, miles: mi, secs }); else state.runs.push({ id: uid(), day, miles: mi, secs, t: Date.now() });
-    save(); close('runSheet'); sel = day; renderAll(); toast(secs ? 'Run saved · next run updated' : 'Run saved (add a time for suggestions)');
+    const nr = e ? Object.assign(e, { day, miles: mi, secs }) : { id: uid(), day, miles: mi, secs, t: Date.now() };
+    const prs = prsFor(nr, state.runs);
+    if (!e) state.runs.push(nr);
+    save(); close('runSheet'); sel = day; renderAll();
+    toast(prs.length ? 'New record: ' + prs.join(', ') + '!' : secs ? 'Run saved · next run updated' : 'Run saved (add a time for suggestions)');
   });
 
   // =====================================================================

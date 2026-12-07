@@ -1,6 +1,6 @@
 // Offline support. App files are fetched fresh whenever you're online (so updates
 // show up on the next open) and fall back to the saved copy when you're not.
-const CACHE = 'ironlog-v7';
+const CACHE = 'ironlog-v8';
 const SHELL = ['./', './index.html', './logic.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
