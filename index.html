@@ -416,6 +416,16 @@
   <div id="goalBody"></div>
 </div></div>
 
+<div class="sheet" id="impSheet"><div class="inner">
+  <div class="nav"><button class="link l" data-close="impSheet">Cancel</button><h3>Import from text</h3><button class="link r" id="impGo">Import</button></div>
+  <p class="note">Ask ChatGPT (or any assistant) to convert your health data using the instructions below, then paste what it gives you here. Pasting the same lines twice will not make duplicates.</p>
+  <button class="btn sec small" id="impCopy">Copy the instructions for ChatGPT</button>
+  <textarea id="impPrompt" readonly rows="5" style="width:100%;margin-top:8px;background:var(--card);color:var(--sub);border-radius:10px;padding:10px;font-size:12px"></textarea>
+  <div class="sh">Paste here</div>
+  <textarea id="impText" rows="9" placeholder="weight,2026-12-01,185.4&#10;run,2026-12-01,3.1,30:54&#10;food,2026-12-01,breakfast,Eggs,280,24,2,19" style="width:100%;background:var(--card);color:var(--text);border-radius:10px;padding:10px;font-size:14px"></textarea>
+  <div id="impPreview" class="sub" style="margin-top:8px"></div>
+</div></div>
+
 <div class="sheet" id="onbSheet"><div class="inner" id="onbBody"></div></div>
 
 <div class="toast" id="toast"></div>
@@ -1453,11 +1463,28 @@
       <div class="cr"><span class="grow">Saved on this phone</span><span class="sub" style="color:${stored ? 'var(--green)' : 'var(--red)'}">${stored ? '✓ Yes' + (lsOK && idbOK ? ' (2 copies)' : '') : 'No, back up now'}</span></div>
       <div class="cr"><span class="grow">Protected from auto-clean</span><span class="sub">${persisted === true ? '✓ Yes' : persisted === false ? 'Not guaranteed' : 'Unknown'}</span></div>
       <div class="cr"><span class="grow">Last backup</span><span class="sub">${esc(lb)}</span></div>
+      <button class="cr" id="textImportBtn"><span class="grow link">Import from text (ChatGPT, etc.)…</span></button>
       <button class="cr" id="exportBtn"><span class="grow link">Back up to Files…</span></button>
       <label class="cr" style="cursor:pointer"><span class="grow link">Restore from a backup…</span><input type="file" id="importFile" accept=".json,application/json" style="display:none"></label>
       <button class="cr" id="eraseBtn"><span class="grow" style="color:var(--red)">Erase all data</span></button>`;
     $('dataNote').textContent = 'Everything is stored only on this phone. Use "Back up to Files" now and then (it saves a small file you can keep in iCloud Drive). Open the app from its Home Screen icon, and don\'t delete and re-add that icon, since that resets the saved data.';
   }
+
+  // ---- import from pasted text
+  const impSummary = r => { const b = [r.weights.length && r.weights.length + ' weigh-in' + (r.weights.length === 1 ? '' : 's'), r.runs.length && r.runs.length + ' run' + (r.runs.length === 1 ? '' : 's'), r.entries.length && r.entries.length + ' food' + (r.entries.length === 1 ? '' : 's')].filter(Boolean); return b.length ? b.join(', ') : 'nothing'; };
+  const impParse = () => parseImport($('impText').value, dayKey());
+  $('dataGroup').addEventListener('click', ev => { if (ev.target.closest('#textImportBtn')) { $('impPrompt').value = IMPORT_PROMPT; $('impText').value = ''; $('impPreview').textContent = ''; open('impSheet'); } });
+  $('impText').addEventListener('input', () => {
+    const r = impParse(), n = r.weights.length + r.runs.length + r.entries.length;
+    $('impPreview').innerHTML = $('impText').value.trim() ? `Found ${esc(impSummary(r))}.` + (r.errors.length ? `<br><span style="color:var(--orange)">${r.errors.slice(0, 4).map(esc).join('<br>')}${r.errors.length > 4 ? '<br>and ' + (r.errors.length - 4) + ' more skipped' : ''}</span>` : '') : '';
+  });
+  $('impCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(IMPORT_PROMPT); toast('Copied'); } catch (e) { $('impPrompt').select(); toast('Press and hold the text to copy'); } });
+  $('impGo').addEventListener('click', () => {
+    const r = impParse(), add = (mine, theirs) => { const have = new Set(mine.map(x => x.id)); const fresh = theirs.filter(x => !have.has(x.id)); fresh.forEach(x => { x.t = Date.now(); mine.push(x); }); return fresh.length; };
+    if (!(r.weights.length + r.runs.length + r.entries.length)) { toast('Nothing to import yet'); return; }
+    const n = add(state.weights, r.weights) + add(state.runs, r.runs) + add(state.entries, r.entries);
+    save(); close('impSheet'); renderAll(); toast(n ? `Imported ${n} new ${n === 1 ? 'entry' : 'entries'}` : 'Already imported, nothing new');
+  });
 
   const saveGoalsFromInputs = () => {
     const before = state.goals;

@@ -819,11 +819,64 @@ function weeklyWorkouts(runs, today, liftDays) {
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// Import from pasted text (weights, runs, foods). Safe to paste the same thing twice.
+// Lines:  weight,DATE,185.4   run,DATE,3.1,30:54   food,DATE,Breakfast,Eggs,280,24,2,19
+// ---------------------------------------------------------------------------
+function parseImportDate(v) {
+  v = String(v || '').trim(); let m;
+  if ((m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+  if ((m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) return m[3] + '-' + m[1].padStart(2, '0') + '-' + m[2].padStart(2, '0');
+  return null;
+}
+function parseClockSecs(v) {
+  const p = String(v || '').trim().split(':').map(Number);
+  if (!p.length || p.length > 3 || p.some(x => !isFinite(x) || x < 0)) return 0;
+  return Math.round(p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 60 + p[1] : p[0] * 60);
+}
+function splitImportLine(line, d) {
+  const out = []; let cur = '', q = false;
+  for (const c of line) { if (c === '"') q = !q; else if (c === d && !q) { out.push(cur.trim()); cur = ''; } else cur += c; }
+  out.push(cur.trim()); return out;
+}
+const importHash = str => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0; return h.toString(36); };
+function parseImport(text, today) {
+  const res = { weights: [], runs: [], entries: [], errors: [] }, seen = new Set();
+  String(text || '').split(/\r?\n/).forEach((raw, i) => {
+    const line = raw.trim(); if (!line || line[0] === '#') return;
+    const d = line.includes('\t') ? '\t' : line.includes(';') && !line.includes(',') ? ';' : ',';
+    const f = splitImportLine(line, d), kind = (f[0] || '').toLowerCase(), day = parseImportDate(f[1]);
+    const bad = why => res.errors.push('Line ' + (i + 1) + ': ' + why);
+    if (!['weight', 'run', 'food'].includes(kind)) { if (i > 0 || !/date|type/i.test(line)) bad('starts with "' + (f[0] || '').slice(0, 12) + '" (use weight, run or food)'); return; }
+    if (!day) return bad('date not understood (use 2026-12-01)');
+    if (today && day > today) return bad('date is in the future');
+    const key = line.toLowerCase().replace(/\s+/g, ' '); if (seen.has(key)) return; seen.add(key);
+    const id = 'imp-' + importHash(kind + '|' + f.slice(1).join('|').toLowerCase());
+    if (kind === 'weight') {
+      const m = String(f[2] || '').match(/^([\d.]+)\s*(kg|lb|lbs)?$/i); let w = m ? Number(m[1]) : NaN;
+      if (m && /kg/i.test(m[2] || '')) w *= 2.20462;
+      if (!(w >= 50 && w <= 700)) return bad('weight not understood');
+      res.weights.push({ id, day, w: Math.round(w * 10) / 10, t: 1 });
+    } else if (kind === 'run') {
+      const mi = Number(f[2]), secs = parseClockSecs(f[3]);
+      if (!(mi > 0 && mi < 200)) return bad('distance (miles) not understood');
+      res.runs.push({ id, day, miles: mi, secs, t: 1 });
+    } else {
+      const meal = String(f[2] || '').toLowerCase().replace(/s$/, ''), mm = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', snack: 'snacks' }[meal];
+      const n = f.slice(4, 8).map(Number);
+      if (!mm || !f[3] || n.length < 4 || n.some(x => !isFinite(x) || x < 0)) return bad('food needs: food,date,meal,name,calories,protein,carbs,fat');
+      res.entries.push({ id, t: 1, day, meal: mm, name: f[3], calories: n[0], protein: n[1], carbs: n[2], fat: n[3], score: null });
+    }
+  });
+  return res;
+}
+const IMPORT_PROMPT = 'Turn my health data into plain text lines, one per entry, in exactly these formats (no extra words, no table, just the lines):\nweight,YYYY-MM-DD,pounds\nrun,YYYY-MM-DD,miles,total time as m:ss or h:mm:ss\nfood,YYYY-MM-DD,breakfast|lunch|dinner|snack,food name,calories,protein g,carbs g,fat g\nUse only data I gave you. Do not guess missing numbers; skip those entries.';
+
 if (typeof module !== 'undefined') module.exports = {
   ratingFor, parseOFF,
   daysBetween, addDays, weekOf, monthMatrix, fmtDay,
   e1rm, topSet, volumeOf, keyOf, historyFor, suggestNext, liftSeries,
   rangeStart, filterRange, liftSummary, dayTotals, foodDaily,
   groupSessions, majorLiftOf, majorHistory, MAJOR_LABEL, accessoriesFor, ACCESSORIES, DEFAULT_MAJOR, equivWeight, goalSeries, slopePerDay, majorProgress,
-  parseFDC, parseFDCPortions, ACTIVITY, WEIGHT_GOALS, bmrOf, calcMacros, trainingPlan, fmtClock, round1, runWeeks, runStats, liftDaysPerWeek, suggestRun, MILES_5K, RACES, riegel, refEffort, predictTimes, paceZones, zoneOfPace, hrZones, runPoints, activityWeeks, loadStatus, bestEfforts, prsFor, periodRange, goalProgress, runInsights, weeklyWorkouts, weightSeries, weightSummary, MEALS, mealForHour, entriesByMeal, mealKcal, lastDayWithMeal
+  parseFDC, parseFDCPortions, ACTIVITY, WEIGHT_GOALS, bmrOf, calcMacros, trainingPlan, fmtClock, round1, runWeeks, runStats, liftDaysPerWeek, suggestRun, parseImport, parseImportDate, IMPORT_PROMPT, MILES_5K, RACES, riegel, refEffort, predictTimes, paceZones, zoneOfPace, hrZones, runPoints, activityWeeks, loadStatus, bestEfforts, prsFor, periodRange, goalProgress, runInsights, weeklyWorkouts, weightSeries, weightSummary, MEALS, mealForHour, entriesByMeal, mealKcal, lastDayWithMeal
 };
